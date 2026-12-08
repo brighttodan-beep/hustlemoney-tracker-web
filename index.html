@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#f8fafc" />
   <title>HustleMoney Tracker - Web</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
@@ -73,53 +73,68 @@
           </div>
         </header>
 
-        <div class="card summary-grid">
-          <div class="summary-item"><div class="summary-label" id="totalIncomeLabel">Total Income</div><div id="totalIncome" class="summary-value summary-income">$ 0.00</div></div>
-          <div class="summary-item"><div class="summary-label" id="totalExpenseLabel">Total Expense</div><div id="totalExpense" class="summary-value summary-expense">$ 0.00</div></div>
-          <div class="summary-item"><div class="summary-label" id="balanceLabel">Balance</div><div id="balance" class="summary-value summary-balance">$ 0.00</div></div>
-        </div>
+        <nav class="app-tabs" aria-label="Tracker sections">
+          <button type="button" class="tab-button active" data-tab="overview" aria-selected="true">Overview</button>
+          <button type="button" class="tab-button" data-tab="add" aria-selected="false">Add Entry</button>
+          <button type="button" class="tab-button" data-tab="transactions" aria-selected="false">Transactions</button>
+          <button type="button" class="tab-button" data-tab="insights" aria-selected="false">Insights</button>
+        </nav>
 
-        <form id="transactionForm" class="card">
-          <div class="form-row"><label id="typeLabel" for="type">Type</label><select id="type"><option value="income">Income</option><option value="expense">Expense</option></select></div>
-          <div class="form-row"><label id="amountLabel" for="amount">Amount</label><input id="amount" type="number" step="0.01" min="0.01" placeholder="e.g. 2500" required /></div>
-          <div class="form-row"><label id="categoryLabel" for="category">Category</label>
-            <select id="category">
-              <option value="General">General</option><option value="Food">Food</option>
-              <option value="Transport">Transport</option><option value="Internet">Internet</option>
-              <option value="Rent">Rent</option><option value="Business">Business</option>
-              <option value="USC">USC</option><option value="Campus France">Campus France</option>
-              <option value="Savings">Savings</option><option value="Other">Other / Custom</option>
-            </select>
+        <section class="tab-panel active" id="overviewPanel" data-panel="overview">
+          <div class="card summary-grid">
+            <div class="summary-item"><div class="summary-label" id="totalIncomeLabel">Total Income</div><div id="totalIncome" class="summary-value summary-income">$ 0.00</div></div>
+            <div class="summary-item"><div class="summary-label" id="totalExpenseLabel">Total Expense</div><div id="totalExpense" class="summary-value summary-expense">$ 0.00</div></div>
+            <div class="summary-item"><div class="summary-label" id="balanceLabel">Balance</div><div id="balance" class="summary-value summary-balance">$ 0.00</div></div>
           </div>
-          <div class="form-row"><label id="noteLabel" for="label">Note (optional)</label><input id="label" type="text" placeholder="Client, detail, reference, etc." /></div>
-          <div class="form-row"><label id="dateLabel" for="date">Date</label><input id="date" type="date" /></div>
-          <div class="btn-row">
-            <button id="addBtn" type="submit">Add Transaction</button>
-            <button id="undoBtn" type="button" class="secondary small">Undo Last</button>
-          </div>
-        </form>
-
-        <section class="card" aria-labelledby="transactionsTitle">
-          <div class="list-header">
-            <span class="list-section-title" id="transactionsTitle">Transactions</span>
-            <div class="btn-row compact">
-              <button id="exportBtn" type="button" class="secondary small">Export CSV</button>
-              <button id="clearBtn" type="button" class="danger small">Clear All</button>
-            </div>
-          </div>
-          <div id="txList" class="list"></div>
         </section>
 
-        <section class="card">
-          <h3 class="list-section-title" id="spendingTitle">Spending by Category (expenses only, filtered by month)</h3>
-          <div class="chart-container"><canvas id="categoryChart"></canvas></div>
-          <p class="chart-note" id="chartNote">This chart and table show expenses for the selected month. “All” includes every month.</p>
-          <div class="category-totals">
-            <table class="category-totals-table">
-              <thead><tr><th id="tableHeaderCategory">Category</th><th class="amount" id="tableHeaderAmount">Amount</th><th class="percent" id="tableHeaderPercent">% of expenses</th></tr></thead>
-              <tbody id="categoryTotalsBody"></tbody>
-            </table>
-          </div>
+        <section class="tab-panel" id="addPanel" data-panel="add">
+          <form id="transactionForm" class="card">
+            <div class="form-row"><label id="typeLabel" for="type">Type</label><select id="type"><option value="income">Income</option><option value="expense">Expense</option></select></div>
+            <div class="form-row"><label id="amountLabel" for="amount">Amount</label><input id="amount" type="number" step="0.01" min="0.01" placeholder="e.g. 2500" required /></div>
+            <div class="form-row"><label id="categoryLabel" for="category">Category</label>
+              <select id="category">
+                <option value="General">General</option><option value="Food">Food</option>
+                <option value="Transport">Transport</option><option value="Internet">Internet</option>
+                <option value="Rent">Rent</option><option value="Business">Business</option>
+                <option value="USC">USC</option><option value="Campus France">Campus France</option>
+                <option value="Savings">Savings</option><option value="Other">Other / Custom</option>
+              </select>
+            </div>
+            <div class="form-row"><label id="noteLabel" for="label">Note (optional)</label><input id="label" type="text" placeholder="Client, detail, reference, etc." /></div>
+            <div class="form-row"><label id="dateLabel" for="date">Date</label><input id="date" type="date" /></div>
+            <div class="btn-row">
+              <button id="addBtn" type="submit">Add Transaction</button>
+              <button id="undoBtn" type="button" class="secondary small">Undo Last</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="tab-panel" id="transactionsPanel" data-panel="transactions">
+          <section class="card" aria-labelledby="transactionsTitle">
+            <div class="list-header">
+              <span class="list-section-title" id="transactionsTitle">Transactions</span>
+              <div class="btn-row compact">
+                <button id="exportBtn" type="button" class="secondary small">Export CSV</button>
+                <button id="clearBtn" type="button" class="danger small">Clear All</button>
+              </div>
+            </div>
+            <div id="txList" class="list"></div>
+          </section>
+        </section>
+
+        <section class="tab-panel" id="insightsPanel" data-panel="insights">
+          <section class="card">
+            <h3 class="list-section-title" id="spendingTitle">Spending by Category (expenses only, filtered by month)</h3>
+            <div class="chart-container"><canvas id="categoryChart"></canvas></div>
+            <p class="chart-note" id="chartNote">This chart and table show expenses for the selected month. “All” includes every month.</p>
+            <div class="category-totals">
+              <table class="category-totals-table">
+                <thead><tr><th id="tableHeaderCategory">Category</th><th class="amount" id="tableHeaderAmount">Amount</th><th class="percent" id="tableHeaderPercent">% of expenses</th></tr></thead>
+                <tbody id="categoryTotalsBody"></tbody>
+              </table>
+            </div>
+          </section>
         </section>
       </div>
     </section>

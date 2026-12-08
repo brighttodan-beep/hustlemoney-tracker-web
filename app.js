@@ -146,7 +146,7 @@ function renderCategoryTotals(totals) {
     const cell = document.createElement("td");
     cell.colSpan = 3;
     cell.textContent = t("noData");
-    cell.style.color = "#9ca3af";
+    cell.style.color = "#64748b";
     row.appendChild(cell);
     body.appendChild(row);
     return;
@@ -185,7 +185,7 @@ function updateChart(expenses) {
     categoryChart = new Chart(ctx, {
       type: "pie",
       data: { labels, datasets: [{ data, backgroundColor: labels.map((_, i) => colors[i % colors.length]) }] },
-      options: { plugins: { legend: { position: "bottom", labels: { color: "#e5e7eb", font: { size: 11 } } } } }
+      options: { plugins: {       legend: { position: "bottom", labels: { color: "#475569", font: { size: 11 } } } } }
     });
   }
   renderCategoryTotals(totals);
@@ -329,6 +329,20 @@ function resetData() {
   location.reload();
 }
 
+function switchTab(tabName) {
+  document.querySelectorAll(".tab-button").forEach((button) => {
+    const active = button.dataset.tab === tabName;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.dataset.panel === tabName);
+  });
+  if (tabName === "insights" && categoryChart) {
+    setTimeout(() => categoryChart.resize(), 0);
+  }
+}
+
 function bootApp() {
   if (appInitialized) return;
   appInitialized = true;
@@ -364,6 +378,9 @@ function init() {
   });
   ["heroCtaPrimary", "heroCtaSecondary"].forEach((id) => {
     $(id).addEventListener("click", () => $("app").scrollIntoView({ behavior: "smooth" }));
+  });
+  document.querySelectorAll(".tab-button").forEach((button) => {
+    button.addEventListener("click", () => switchTab(button.dataset.tab));
   });
   showLockScreen();
 }
