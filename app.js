@@ -13,7 +13,7 @@ const translations = {
     heroFeat2Title: "📱 Works on phone", heroFeat2Text: "Open in your browser or install it on your home screen.",
     heroFeat3Title: "🌍 Multi-currency", heroFeat3Text: "USD, CFA, GHS, NGN, EUR and more to come.",
     heroFeat4Title: "📥 Export to Excel", heroFeat4Text: "Download a CSV file with all your data.",
-    heroCtaPrimary: "🚀 Open the tracker", heroCtaSecondary: "View demo",
+    heroCtaPrimary: "🚀 Open the tracker", heroCtaSecondary: "How to use",
     currencyLabel: "Currency:", monthLabel: "Month:", languageLabel: "Language:",
     totalIncomeLabel: "Total Income", totalExpenseLabel: "Total Expense", balanceLabel: "Balance",
     typeLabel: "Type", amountLabel: "Amount", categoryLabel: "Category", noteLabel: "Note (optional)", dateLabel: "Date",
@@ -37,7 +37,7 @@ const translations = {
     heroFeat2Title: "📱 Fonctionne sur téléphone", heroFeat2Text: "Ouvre dans ton navigateur ou installe-le sur ton écran d'accueil.",
     heroFeat3Title: "🌍 Multi-devises", heroFeat3Text: "USD, CFA, GHS, NGN, EUR et d'autres à venir.",
     heroFeat4Title: "📥 Export vers Excel", heroFeat4Text: "Télécharge un fichier CSV avec toutes tes données.",
-    heroCtaPrimary: "🚀 Ouvrir le tracker", heroCtaSecondary: "Voir la démo",
+    heroCtaPrimary: "🚀 Ouvrir le tracker", heroCtaSecondary: "Comment utiliser",
     currencyLabel: "Devise :", monthLabel: "Mois :", languageLabel: "Langue :",
     totalIncomeLabel: "Revenus totaux", totalExpenseLabel: "Dépenses totales", balanceLabel: "Solde",
     typeLabel: "Type", amountLabel: "Montant", categoryLabel: "Catégorie", noteLabel: "Note (optionnel)", dateLabel: "Date",
@@ -376,9 +376,8 @@ function init() {
     applyTranslations();
     render();
   });
-  ["heroCtaPrimary", "heroCtaSecondary"].forEach((id) => {
-    $(id).addEventListener("click", () => $("app").scrollIntoView({ behavior: "smooth" }));
-  });
+  $("heroCtaPrimary").addEventListener("click", () => $("app").scrollIntoView({ behavior: "smooth" }));
+  $("heroCtaSecondary").addEventListener("click", () => window.open("tutorial.html", "_blank", "noopener"));
   document.querySelectorAll(".tab-button").forEach((button) => {
     button.addEventListener("click", () => switchTab(button.dataset.tab));
   });

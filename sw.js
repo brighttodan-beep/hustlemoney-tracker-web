@@ -1,9 +1,12 @@
-const CACHE_NAME = "hustlemoney-cache-v2";
+const CACHE_NAME = "hustlemoney-cache-v3";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./tutorial.html",
+  "./tutorial.css",
+  "./tutorial.js",
   "./logo.png",
   "./manifest.webmanifest"
 ];

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f8fafc" />
+  <title>HustleMoney Tutorial</title>
+  <link rel="icon" type="image/png" href="logo.png" />
+  <link rel="stylesheet" href="tutorial.css" />
+</head>
+<body>
+  <main class="tutorial-page">
+    <header class="tutorial-header">
+      <img src="logo.png" alt="HustleMoney logo" />
+      <div>
+        <p class="eyebrow" id="tutorialEyebrow">HustleMoney Guide</p>
+        <h1 id="tutorialTitle">How to use HustleMoney</h1>
+      </div>
+      <div class="header-actions">
+        <select id="tutorialLanguage" aria-label="Tutorial language">
+          <option value="en">English</option>
+          <option value="fr">Français</option>
+        </select>
+        <a id="openAppLink" class="primary-link" href="index.html">Open app</a>
+      </div>
+    </header>
+
+    <nav class="tutorial-nav" aria-label="Tutorial sections">
+      <a href="#getting-started" data-section="gettingStarted">Getting started</a>
+      <a href="#add-income" data-section="addIncome">Add income</a>
+      <a href="#add-expense" data-section="addExpense">Add expense</a>
+      <a href="#review" data-section="review">Review records</a>
+      <a href="#export" data-section="export">Export and backup</a>
+      <a href="#safety" data-section="safety">PIN and safety</a>
+    </nav>
+
+    <section class="tutorial-section" id="getting-started">
+      <div class="step-number">1</div>
+      <div>
+        <h2 data-key="gettingStartedTitle">Getting started</h2>
+        <ol data-key="gettingStartedSteps">
+          <li>Open the app in a browser and create a 4-digit PIN.</li>
+          <li>Enter the PIN whenever you return to the app.</li>
+          <li>Select your business currency from the filter row.</li>
+          <li>Choose English or Français under Language.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="tutorial-section" id="add-income">
+      <div class="step-number">2</div>
+      <div>
+        <h2 data-key="addIncomeTitle">Add an income transaction</h2>
+        <ol data-key="addIncomeSteps">
+          <li>Open the <strong>Add Entry</strong> tab.</li>
+          <li>Select <strong>Income</strong> as the type.</li>
+          <li>Enter the amount received.</li>
+          <li>Choose <strong>Business</strong> or the most suitable category.</li>
+          <li>Add a customer name or invoice number in the Note field.</li>
+          <li>Select the payment date and click <strong>Add Transaction</strong>.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="tutorial-section" id="add-expense">
+      <div class="step-number">3</div>
+      <div>
+        <h2 data-key="addExpenseTitle">Add a business expense</h2>
+        <ol data-key="addExpenseSteps">
+          <li>Open the <strong>Add Entry</strong> tab.</li>
+          <li>Select <strong>Expense</strong> as the type.</li>
+          <li>Enter the amount spent.</li>
+          <li>Choose a category such as Rent, Food, Transport, or Internet.</li>
+          <li>Add the supplier or purpose in the Note field.</li>
+          <li>Select the purchase date and save the transaction.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="tutorial-section" id="review">
+      <div class="step-number">4</div>
+      <div>
+        <h2 data-key="reviewTitle">Review your business records</h2>
+        <ul data-key="reviewSteps">
+          <li><strong>Overview:</strong> View total income, total expenses, and balance.</li>
+          <li><strong>Transactions:</strong> Read, export, undo, or clear entries.</li>
+          <li><strong>Insights:</strong> Review expense totals and the category chart.</li>
+          <li><strong>Month:</strong> Filter the records for one month or All months.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="tutorial-section" id="export">
+      <div class="step-number">5</div>
+      <div>
+        <h2 data-key="exportTitle">Export and back up data</h2>
+        <ol data-key="exportSteps">
+          <li>Open the <strong>Transactions</strong> tab.</li>
+          <li>Click <strong>Export CSV</strong>.</li>
+          <li>Save the downloaded file to a safe folder or cloud storage.</li>
+          <li>Repeat weekly or monthly for reliable backups.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="tutorial-section" id="safety">
+      <div class="step-number">6</div>
+      <div>
+        <h2 data-key="safetyTitle">PIN and data safety</h2>
+        <ul data-key="safetySteps">
+          <li>Keep your PIN private and memorable.</li>
+          <li>Do not use Clear All unless you intend to delete every record.</li>
+          <li>Data stays in this browser and device only.</li>
+          <li>Clearing browser storage or changing devices removes local access.</li>
+          <li>Export a CSV before clearing browser data or replacing a device.</li>
+        </ul>
+      </div>
+    </section>
+
+    <footer class="tutorial-footer" id="tutorialFooter">
+      HustleMoney Tracker – Bright TODAN
+    </footer>
+  </main>
+  <script src="tutorial.js"></script>
+</body>
+</html>
