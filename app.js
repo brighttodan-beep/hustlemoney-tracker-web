@@ -1,3 +1,25 @@
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+import {
+  getAuth,
+  signInAnonymously,
+  setPersistence,
+  inMemoryPersistence
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  query,
+  orderBy,
+  onSnapshot,
+  writeBatch,
+  getDocs,
+  deleteDoc
+} from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
 const KEYS = {
   transactions: "hustlemoney_transactions_v1",
   currency: "hustlemoney_currency_v1",
@@ -61,6 +83,11 @@ let currency = "USD";
 let currentLang = "en";
 let categoryChart = null;
 let appInitialized = false;
+let firebaseApp = null;
+let firebaseAuth = null;
+let firebaseDb = null;
+let syncStarted = false;
+const BUSINESS_ID = "main";
 
 const $ = (id) => document.getElementById(id);
 const t = (key) => translations[currentLang]?.[key] || key;
@@ -85,13 +112,49 @@ function formatNumber(value) {
 
 function normalizeTransactions(list) {
   return list.map((tx) => ({
+    id: tx.id || tx.transactionId || createTransactionId(),
     type: tx.type,
     amount: Number(tx.amount),
     label: tx.label || "",
     date: tx.date || "",
     time: tx.time || "",
-    category: tx.category || "Uncategorized"
+    category: tx.category || "Uncategorized",
+    createdAt: tx.createdAt || "",
+    updatedAt: tx.updatedAt || ""
   }));
+}
+
+function createTransactionId() {
+  return globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID()
+    : `tx-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function hashPin(pin) {
+  const encoded = new TextEncoder().encode(`hustlemoney:${pin}`);
+  const digest = await crypto.subtle.digest("SHA-256", encoded);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function initFirebase() {
+  if (!firebaseApp) {
+    firebaseApp = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+    firebaseAuth = getAuth(firebaseApp);
+    firebaseDb = getFirestore(firebaseApp);
+    await setPersistence(firebaseAuth, inMemoryPersistence);
+  }
+  if (!firebaseAuth.currentUser) {
+    await signInAnonymously(firebaseAuth);
+  }
+  return firebaseDb;
+}
+
+function businessDocument() {
+  return doc(firebaseDb, "hustlemoney", BUSINESS_ID);
+}
+
+function transactionsCollection() {
+  return collection(firebaseDb, "hustlemoney", BUSINESS_ID, "transactions");
 }
 
 function loadData() {
@@ -108,6 +171,38 @@ function loadData() {
 
 function saveTransactions() {
   localStorage.setItem(KEYS.transactions, JSON.stringify(transactions));
+}
+
+async function startCloudSync() {
+  if (syncStarted) return;
+  syncStarted = true;
+  await initFirebase();
+  const txQuery = query(transactionsCollection(), orderBy("createdAt", "asc"));
+  onSnapshot(txQuery, (snapshot) => {
+    transactions = normalizeTransactions(snapshot.docs.map((item) => ({
+      id: item.id,
+      ...item.data()
+    })));
+    saveTransactions();
+    render();
+  }, (error) => {
+    console.error("Cloud sync failed:", error);
+  });
+}
+
+async function saveCloudTransaction(tx) {
+  await setDoc(doc(transactionsCollection(), tx.id), tx);
+}
+
+async function deleteCloudTransaction(txId) {
+  await deleteDoc(doc(transactionsCollection(), txId));
+}
+
+async function clearCloudTransactions() {
+  const snapshot = await getDocs(transactionsCollection());
+  const batch = writeBatch(firebaseDb);
+  snapshot.docs.forEach((item) => batch.delete(item.ref));
+  await batch.commit();
 }
 
 function passesMonthFilter(tx) {
@@ -225,14 +320,21 @@ function addTransaction(event) {
   if (!Number.isFinite(amount) || amount <= 0) { alert(t("alertValidPositive")); return; }
 
   transactions.push({
+    id: createTransactionId(),
     type: $("type").value,
     amount,
     label: $("label").value.trim(),
     category: $("category").value,
     date: $("date").value || todayISO(),
-    time: nowTime()
+    time: nowTime(),
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    createdBy: firebaseAuth?.currentUser?.uid || ""
   });
   saveTransactions();
+  saveCloudTransaction(transactions[transactions.length - 1]).catch((error) => {
+    console.error("Could not sync transaction:", error);
+  });
   render();
   $("amount").value = "";
   $("label").value = "";
@@ -242,6 +344,9 @@ function undoLast() {
   if (!transactions.length) { alert(t("alertNoUndo")); return; }
   const last = transactions.pop();
   saveTransactions();
+  if (last.id) {
+    deleteCloudTransaction(last.id).catch((error) => console.error("Could not sync undo:", error));
+  }
   render();
   alert(`${t("lastUndonePrefix")} ${last.type} - ${currencySymbol()} ${formatNumber(last.amount)} (${last.category || "Uncategorized"}${last.label ? " – " + last.label : ""})`);
 }
@@ -250,6 +355,7 @@ function clearAll() {
   if (!confirm(t("alertConfirmClear"))) return;
   transactions = [];
   saveTransactions();
+  clearCloudTransactions().catch((error) => console.error("Could not sync clear:", error));
   render();
 }
 
@@ -279,10 +385,18 @@ function registerServiceWorker() {
   }
 }
 
-function showLockScreen() {
-  const savedPin = localStorage.getItem(KEYS.pin);
+async function showLockScreen() {
   $("lockScreen").style.display = "flex";
-  if (savedPin) {
+  let sharedPinExists = false;
+  try {
+    await initFirebase();
+    const sharedSettings = await getDoc(businessDocument());
+    sharedPinExists = sharedSettings.exists() && Boolean(sharedSettings.data().pinHash);
+  } catch (error) {
+    console.error("Could not reach shared account:", error);
+  }
+
+  if (sharedPinExists) {
     $("lockScreen").dataset.mode = "unlock";
     $("lockTitle").textContent = "Enter your PIN";
     $("lockSubtitle").textContent = "This protects your HustleMoney data on this device.";
@@ -304,7 +418,7 @@ function hideLockScreen() {
   $("lockScreen").style.display = "none";
 }
 
-function handleLockPrimary() {
+async function handleLockPrimary() {
   const pin = $("lockPinInput").value.trim();
   if (!/^\d{4}$/.test(pin)) {
     $("lockMessage").textContent = "PIN must be 4 digits.";
@@ -312,19 +426,55 @@ function handleLockPrimary() {
   }
 
   if ($("lockScreen").dataset.mode === "setup") {
-    localStorage.setItem(KEYS.pin, pin);
-    bootApp();
-    hideLockScreen();
-  } else if (pin === localStorage.getItem(KEYS.pin)) {
+    try {
+      await initFirebase();
+      await setDoc(businessDocument(), {
+        pinHash: await hashPin(pin),
+        updatedAt: new Date().toISOString()
+      });
+      const migration = transactions.map((tx) => ({
+        id: tx.id || createTransactionId(),
+        ...tx
+      }));
+      const batch = writeBatch(firebaseDb);
+      migration.forEach((tx) => {
+        batch.set(doc(transactionsCollection(), tx.id), tx);
+      });
+      if (migration.length) await batch.commit();
+    } catch (error) {
+      $("lockMessage").textContent = "Could not connect to shared data.";
+      console.error(error);
+      return;
+    }
     bootApp();
     hideLockScreen();
   } else {
-    $("lockMessage").textContent = "Incorrect PIN.";
+    try {
+      await initFirebase();
+      const sharedSettings = await getDoc(businessDocument());
+      const pinHash = sharedSettings.data()?.pinHash;
+      if (pinHash && await hashPin(pin) === pinHash) {
+        bootApp();
+        hideLockScreen();
+      } else {
+        $("lockMessage").textContent = "Incorrect PIN.";
+      }
+    } catch (error) {
+      $("lockMessage").textContent = "Could not connect to shared data.";
+      console.error(error);
+    }
   }
 }
 
-function resetData() {
+async function resetData() {
   if (!confirm("This will erase ALL your HustleMoney data and your PIN on this device. Continue?")) return;
+  try {
+    await initFirebase();
+    await clearCloudTransactions();
+    await deleteDoc(businessDocument());
+  } catch (error) {
+    console.error("Could not reset shared data:", error);
+  }
   Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
   location.reload();
 }
@@ -351,6 +501,9 @@ function bootApp() {
   applyTranslations();
   render();
   registerServiceWorker();
+  startCloudSync().catch((error) => {
+    console.error("Could not start cloud synchronization:", error);
+  });
 }
 
 function init() {

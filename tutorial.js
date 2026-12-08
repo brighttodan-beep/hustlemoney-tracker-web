@@ -9,7 +9,8 @@ const tutorialTranslations = {
       "Open the app in a browser and create a 4-digit PIN.",
       "Enter the PIN whenever you return to the app.",
       "Select your business currency from the filter row.",
-      "Choose English or Français under Language."
+      "Choose English or Français under Language.",
+      "Entries entered with the shared PIN appear on every connected device."
     ],
     addIncomeTitle: "Add an income transaction",
     addIncomeSteps: [
@@ -47,8 +48,8 @@ const tutorialTranslations = {
     safetySteps: [
       "Keep your PIN private and memorable.",
       "Do not use Clear All unless you intend to delete every record.",
-      "Data stays in this browser and device only.",
-      "Clearing browser storage or changing devices removes local access.",
+      "Data syncs with Firebase so shared-PIN devices stay in sync.",
+      "Clearing browser storage does not remove the cloud records.",
       "Export a CSV before clearing browser data or replacing a device."
     ],
     tutorialFooter: "HustleMoney Tracker – Bright TODAN"
@@ -63,7 +64,8 @@ const tutorialTranslations = {
       "Ouvrez l'application dans un navigateur et créez un PIN à 4 chiffres.",
       "Saisissez le PIN à chaque nouvelle ouverture.",
       "Sélectionnez la devise de votre entreprise.",
-      "Choisissez English ou Français dans la langue."
+      "Choisissez English ou Français dans la langue.",
+      "Les opérations enregistrées avec le PIN partagé apparaissent sur tous les appareils connectés."
     ],
     addIncomeTitle: "Ajouter un revenu",
     addIncomeSteps: [
@@ -101,8 +103,8 @@ const tutorialTranslations = {
     safetySteps: [
       "Gardez votre PIN privé et mémorable.",
       "N'utilisez Tout effacer que si vous voulez supprimer toutes les données.",
-      "Les données restent uniquement dans ce navigateur et cet appareil.",
-      "Effacer les données du navigateur ou changer d'appareil supprime l'accès local.",
+      "Les données sont synchronisées avec Firebase entre les appareils utilisant le même PIN.",
+      "Effacer les données du navigateur ne supprime pas les opérations cloud.",
       "Exportez un CSV avant d'effacer le navigateur ou de remplacer l'appareil."
     ],
     tutorialFooter: "HustleMoney Tracker – Bright TODAN"

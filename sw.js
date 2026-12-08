@@ -1,4 +1,4 @@
-const CACHE_NAME = "hustlemoney-cache-v3";
+const CACHE_NAME = "hustlemoney-cache-v4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,7 @@ const ASSETS = [
   "./tutorial.html",
   "./tutorial.css",
   "./tutorial.js",
+  "./firebase-config.js",
   "./logo.png",
   "./manifest.webmanifest"
 ];
