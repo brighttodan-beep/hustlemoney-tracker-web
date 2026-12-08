@@ -18,9 +18,13 @@ A mobile-friendly, browser-based income and expense tracker.
 
 ## Firebase setup
 
-1. In Firebase Authentication, enable the **Anonymous** provider.
-2. Create a Cloud Firestore database.
-3. Publish `firestore.rules` in the Firestore Rules tab.
-4. Deploy the web app files to GitHub Pages or Firebase Hosting.
-5. Open the app once to create the shared 4-digit PIN.
-6. Open the app on another device using the same PIN to view and update the same entries.
+1. Open **Firebase Console > Authentication > Sign-in method**.
+2. Select **Add new provider**.
+3. Enable **Anonymous** and save.
+4. Open **Firebase Console > Firestore Database** and create the database.
+5. Publish [firestore.rules](firestore.rules) in the Firestore Rules tab.
+6. Deploy the web app files to GitHub Pages or Firebase Hosting.
+7. Open the app once to create the shared 4-digit PIN.
+8. Open the app on another device using the same PIN to view and update the same entries.
+
+The error `Firebase: Error (auth/admin-restricted-operation)` means Anonymous Authentication is disabled. It will remain until the provider is enabled in Firebase.

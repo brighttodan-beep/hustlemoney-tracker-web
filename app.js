@@ -387,6 +387,7 @@ function registerServiceWorker() {
 
 async function showLockScreen() {
   $("lockScreen").style.display = "flex";
+  loadData();
   let sharedPinExists = false;
   try {
     await initFirebase();
@@ -394,6 +395,12 @@ async function showLockScreen() {
     sharedPinExists = sharedSettings.exists() && Boolean(sharedSettings.data().pinHash);
   } catch (error) {
     console.error("Could not reach shared account:", error);
+    if (error.code === "auth/admin-restricted-operation") {
+      $("lockMessage").textContent =
+        "Firebase Anonymous sign-in is disabled. Enable it in Firebase Authentication > Sign-in method.";
+    } else {
+      $("lockMessage").textContent = "Could not connect to shared data.";
+    }
   }
 
   if (sharedPinExists) {
@@ -410,7 +417,7 @@ async function showLockScreen() {
     $("lockResetBtn").hidden = true;
   }
   $("lockPinInput").value = "";
-  $("lockMessage").textContent = "";
+  if (!($("lockMessage").textContent)) $("lockMessage").textContent = "";
   setTimeout(() => $("lockPinInput").focus(), 50);
 }
 
@@ -442,7 +449,10 @@ async function handleLockPrimary() {
       });
       if (migration.length) await batch.commit();
     } catch (error) {
-      $("lockMessage").textContent = "Could not connect to shared data.";
+      $("lockMessage").textContent =
+        error.code === "auth/admin-restricted-operation"
+          ? "Enable Anonymous sign-in in Firebase Authentication > Sign-in method."
+          : "Could not connect to shared data.";
       console.error(error);
       return;
     }
