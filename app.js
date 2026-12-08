@@ -1,0 +1,371 @@
+const KEYS = {
+  transactions: "hustlemoney_transactions_v1",
+  currency: "hustlemoney_currency_v1",
+  language: "hustlemoney_lang_v1",
+  pin: "hustlemoney_pin_v1"
+};
+
+const translations = {
+  en: {
+    heroBadge: "💰 Track your cashflow • Web & PC",
+    heroSub: "Simple income & expense tracker for students, hustlers and small business owners.",
+    heroFeat1Title: "📊 Clear overview", heroFeat1Text: "See total income, expenses and balance at a glance.",
+    heroFeat2Title: "📱 Works on phone", heroFeat2Text: "Open in your browser or install it on your home screen.",
+    heroFeat3Title: "🌍 Multi-currency", heroFeat3Text: "USD, CFA, GHS, NGN, EUR and more to come.",
+    heroFeat4Title: "📥 Export to Excel", heroFeat4Text: "Download a CSV file with all your data.",
+    heroCtaPrimary: "🚀 Open the tracker", heroCtaSecondary: "View demo",
+    currencyLabel: "Currency:", monthLabel: "Month:", languageLabel: "Language:",
+    totalIncomeLabel: "Total Income", totalExpenseLabel: "Total Expense", balanceLabel: "Balance",
+    typeLabel: "Type", amountLabel: "Amount", categoryLabel: "Category", noteLabel: "Note (optional)", dateLabel: "Date",
+    addTransactionButton: "Add Transaction", undoLastButton: "Undo Last", exportCsvButton: "Export CSV", clearAllButton: "Clear All",
+    transactionsTitle: "Transactions", spendingTitle: "Spending by Category (expenses only, filtered by month)",
+    chartNote: "This chart and table show expenses for the selected month. “All” includes every month.",
+    tableHeaderCategory: "Category", tableHeaderAmount: "Amount", tableHeaderPercent: "% of expenses",
+    noData: "No expense data for this period.", noDate: "no date",
+    alertEnterAmount: "Please enter an amount.", alertValidPositive: "Please enter a valid positive number.",
+    alertNoUndo: "No transactions to undo.", alertConfirmClear: "Are you sure you want to delete ALL transactions?",
+    alertNoDataExport: "No data to export.", lastUndonePrefix: "Last transaction undone:",
+    footerText: "Data is stored in your browser (local only).<br>HustleMoney Tracker – Bright TODAN.",
+    catGeneral: "General", catFood: "Food", catTransport: "Transport", catInternet: "Internet",
+    catRent: "Rent", catBusiness: "Business", catUSC: "USC", catCampusFrance: "Campus France",
+    catSavings: "Savings", catOther: "Other / Custom"
+  },
+  fr: {
+    heroBadge: "💰 Suis tes finances • Web & PC",
+    heroSub: "Un suivi simple de tes revenus et dépenses pour étudiants, entrepreneurs et petits business.",
+    heroFeat1Title: "📊 Vue claire", heroFeat1Text: "Vois rapidement tes revenus, dépenses et ton solde.",
+    heroFeat2Title: "📱 Fonctionne sur téléphone", heroFeat2Text: "Ouvre dans ton navigateur ou installe-le sur ton écran d'accueil.",
+    heroFeat3Title: "🌍 Multi-devises", heroFeat3Text: "USD, CFA, GHS, NGN, EUR et d'autres à venir.",
+    heroFeat4Title: "📥 Export vers Excel", heroFeat4Text: "Télécharge un fichier CSV avec toutes tes données.",
+    heroCtaPrimary: "🚀 Ouvrir le tracker", heroCtaSecondary: "Voir la démo",
+    currencyLabel: "Devise :", monthLabel: "Mois :", languageLabel: "Langue :",
+    totalIncomeLabel: "Revenus totaux", totalExpenseLabel: "Dépenses totales", balanceLabel: "Solde",
+    typeLabel: "Type", amountLabel: "Montant", categoryLabel: "Catégorie", noteLabel: "Note (optionnel)", dateLabel: "Date",
+    addTransactionButton: "Ajouter l'opération", undoLastButton: "Annuler la dernière", exportCsvButton: "Exporter CSV", clearAllButton: "Tout effacer",
+    transactionsTitle: "Opérations", spendingTitle: "Dépenses par catégorie (dépenses uniquement, filtrées par mois)",
+    chartNote: "Ce graphique et ce tableau montrent les dépenses du mois sélectionné. « Tous » inclut tous les mois.",
+    tableHeaderCategory: "Catégorie", tableHeaderAmount: "Montant", tableHeaderPercent: "% des dépenses",
+    noData: "Aucune dépense pour cette période.", noDate: "sans date",
+    alertEnterAmount: "Veuillez saisir un montant.", alertValidPositive: "Veuillez saisir un nombre positif valide.",
+    alertNoUndo: "Aucune opération à annuler.", alertConfirmClear: "Voulez-vous supprimer TOUTES les opérations ?",
+    alertNoDataExport: "Aucune donnée à exporter.", lastUndonePrefix: "Dernière opération annulée :",
+    footerText: "Les données sont stockées dans ton navigateur (en local).<br>HustleMoney Tracker – Bright TODAN.",
+    catGeneral: "Général", catFood: "Nourriture", catTransport: "Transport", catInternet: "Internet",
+    catRent: "Loyer", catBusiness: "Business", catUSC: "USC", catCampusFrance: "Campus France",
+    catSavings: "Épargne", catOther: "Autre / Perso"
+  }
+};
+
+let transactions = [];
+let currency = "USD";
+let currentLang = "en";
+let categoryChart = null;
+let appInitialized = false;
+
+const $ = (id) => document.getElementById(id);
+const t = (key) => translations[currentLang]?.[key] || key;
+
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function nowTime() {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function currencySymbol() {
+  return { USD: "$", CFA: "Fr", GHS: "₵", NGN: "₦", EUR: "€" }[currency] || "";
+}
+
+function formatNumber(value) {
+  return Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function normalizeTransactions(list) {
+  return list.map((tx) => ({
+    type: tx.type,
+    amount: Number(tx.amount),
+    label: tx.label || "",
+    date: tx.date || "",
+    time: tx.time || "",
+    category: tx.category || "Uncategorized"
+  }));
+}
+
+function loadData() {
+  try {
+    transactions = normalizeTransactions(JSON.parse(localStorage.getItem(KEYS.transactions) || "[]"));
+  } catch {
+    transactions = [];
+  }
+  currency = localStorage.getItem(KEYS.currency) || "USD";
+  currentLang = ["en", "fr"].includes(localStorage.getItem(KEYS.language)) ? localStorage.getItem(KEYS.language) : "en";
+  $("currency").value = currency;
+  $("langSelect").value = currentLang;
+}
+
+function saveTransactions() {
+  localStorage.setItem(KEYS.transactions, JSON.stringify(transactions));
+}
+
+function passesMonthFilter(tx) {
+  const month = $("monthFilter").value;
+  if (month === "all" || !tx.date) return true;
+  const date = new Date(`${tx.date}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && String(date.getMonth() + 1) === month;
+}
+
+function applyTranslations() {
+  const ids = ["heroBadge","heroSub","heroFeat1Title","heroFeat1Text","heroFeat2Title","heroFeat2Text","heroFeat3Title","heroFeat3Text","heroFeat4Title","heroFeat4Text","heroCtaPrimary","heroCtaSecondary","currencyLabel","monthLabel","languageLabel","totalIncomeLabel","totalExpenseLabel","balanceLabel","typeLabel","amountLabel","categoryLabel","noteLabel","dateLabel","transactionsTitle","spendingTitle","chartNote","tableHeaderCategory","tableHeaderAmount","tableHeaderPercent"];
+  ids.forEach((id) => { if ($(id)) $(id).textContent = t(id); });
+  $("addBtn").textContent = t("addTransactionButton");
+  $("undoBtn").textContent = t("undoLastButton");
+  $("exportBtn").textContent = t("exportCsvButton");
+  $("clearBtn").textContent = t("clearAllButton");
+  $("footerText").innerHTML = t("footerText");
+
+  const categoryKeys = { General: "catGeneral", Food: "catFood", Transport: "catTransport", Internet: "catInternet", Rent: "catRent", Business: "catBusiness", USC: "catUSC", "Campus France": "catCampusFrance", Savings: "catSavings", Other: "catOther" };
+  [...$("category").options].forEach((option) => { option.textContent = t(categoryKeys[option.value]); });
+}
+
+function expenseTotals(list) {
+  return list.reduce((totals, tx) => {
+    if (tx.type === "expense") totals[tx.category || "Uncategorized"] = (totals[tx.category || "Uncategorized"] || 0) + Math.abs(tx.amount);
+    return totals;
+  }, {});
+}
+
+function renderCategoryTotals(totals) {
+  const body = $("categoryTotalsBody");
+  body.innerHTML = "";
+  const entries = Object.entries(totals).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+  if (!entries.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 3;
+    cell.textContent = t("noData");
+    cell.style.color = "#9ca3af";
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  const grandTotal = entries.reduce((sum, [, value]) => sum + value, 0);
+  entries.forEach(([category, amount]) => {
+    const row = document.createElement("tr");
+    row.innerHTML = `<td></td><td class="amount"></td><td class="percent"></td>`;
+    row.children[0].textContent = category;
+    row.children[1].textContent = `${currencySymbol()} ${formatNumber(amount)}`;
+    row.children[2].textContent = `${grandTotal ? (amount / grandTotal * 100).toFixed(1) : "0.0"}%`;
+    body.appendChild(row);
+  });
+}
+
+function updateChart(expenses) {
+  const totals = expenseTotals(expenses);
+  const labels = Object.keys(totals).filter((key) => totals[key] > 0);
+  const data = labels.map((key) => totals[key]);
+  const ctx = $("categoryChart").getContext("2d");
+
+  if (!labels.length) {
+    if (categoryChart) { categoryChart.destroy(); categoryChart = null; }
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    renderCategoryTotals({});
+    return;
+  }
+
+  const colors = ["#22c55e","#3b82f6","#f97316","#e11d48","#a855f7","#14b8a6","#facc15","#4b5563","#ec4899","#10b981"];
+  if (categoryChart) {
+    categoryChart.data.labels = labels;
+    categoryChart.data.datasets[0].data = data;
+    categoryChart.data.datasets[0].backgroundColor = labels.map((_, i) => colors[i % colors.length]);
+    categoryChart.update();
+  } else {
+    categoryChart = new Chart(ctx, {
+      type: "pie",
+      data: { labels, datasets: [{ data, backgroundColor: labels.map((_, i) => colors[i % colors.length]) }] },
+      options: { plugins: { legend: { position: "bottom", labels: { color: "#e5e7eb", font: { size: 11 } } } } }
+    });
+  }
+  renderCategoryTotals(totals);
+}
+
+function render() {
+  const filtered = transactions.filter(passesMonthFilter);
+  let income = 0;
+  let expense = 0;
+  $("txList").innerHTML = "";
+
+  filtered.forEach((tx) => {
+    if (tx.type === "income") income += tx.amount;
+    if (tx.type === "expense") expense += tx.amount;
+    const row = document.createElement("div");
+    row.className = "tx-item";
+    row.innerHTML = `<div class="tx-left"><div class="tx-type"></div><div class="tx-label"></div><div class="tx-meta"></div></div><div></div>`;
+    row.querySelector(".tx-type").textContent = tx.type === "income" ? "INCOME" : "EXPENSE";
+    row.querySelector(".tx-label").textContent = `${tx.category || "Uncategorized"}${tx.label ? " – " + tx.label : ""}`;
+    row.querySelector(".tx-meta").textContent = `${tx.date || t("noDate")}${tx.time ? " · " + tx.time : ""}`;
+    const amount = row.lastElementChild;
+    amount.className = tx.type === "income" ? "tx-amount-income" : "tx-amount-expense";
+    amount.textContent = `${tx.type === "income" ? "+" : "-"} ${currencySymbol()} ${formatNumber(tx.amount)}`;
+    $("txList").appendChild(row);
+  });
+
+  $("totalIncome").textContent = `${currencySymbol()} ${formatNumber(income)}`;
+  $("totalExpense").textContent = `${currencySymbol()} ${formatNumber(expense)}`;
+  $("balance").textContent = `${currencySymbol()} ${formatNumber(income - expense)}`;
+  updateChart(filtered.filter((tx) => tx.type === "expense"));
+}
+
+function addTransaction(event) {
+  event.preventDefault();
+  const amount = Number($("amount").value);
+  if (!$("amount").value.trim()) { alert(t("alertEnterAmount")); return; }
+  if (!Number.isFinite(amount) || amount <= 0) { alert(t("alertValidPositive")); return; }
+
+  transactions.push({
+    type: $("type").value,
+    amount,
+    label: $("label").value.trim(),
+    category: $("category").value,
+    date: $("date").value || todayISO(),
+    time: nowTime()
+  });
+  saveTransactions();
+  render();
+  $("amount").value = "";
+  $("label").value = "";
+}
+
+function undoLast() {
+  if (!transactions.length) { alert(t("alertNoUndo")); return; }
+  const last = transactions.pop();
+  saveTransactions();
+  render();
+  alert(`${t("lastUndonePrefix")} ${last.type} - ${currencySymbol()} ${formatNumber(last.amount)} (${last.category || "Uncategorized"}${last.label ? " – " + last.label : ""})`);
+}
+
+function clearAll() {
+  if (!confirm(t("alertConfirmClear"))) return;
+  transactions = [];
+  saveTransactions();
+  render();
+}
+
+function exportCSV() {
+  if (!transactions.length) { alert(t("alertNoDataExport")); return; }
+  const header = ["type", "amount", "category", "label", "date", "time", "currency"];
+  const rows = transactions.map((tx) => [
+    tx.type, tx.amount, tx.category || "", tx.label || "", tx.date || "", tx.time || "", currency
+  ]);
+  const csv = [header, ...rows].map((row) =>
+    row.map((field) => `"${String(field).replace(/"/g, '""')}"`).join(",")
+  ).join("\r\n");
+
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "records_web.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function registerServiceWorker() {
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch((error) => console.error("Service worker registration failed:", error));
+  }
+}
+
+function showLockScreen() {
+  const savedPin = localStorage.getItem(KEYS.pin);
+  $("lockScreen").style.display = "flex";
+  if (savedPin) {
+    $("lockScreen").dataset.mode = "unlock";
+    $("lockTitle").textContent = "Enter your PIN";
+    $("lockSubtitle").textContent = "This protects your HustleMoney data on this device.";
+    $("lockPrimaryBtn").textContent = "Unlock";
+    $("lockResetBtn").hidden = false;
+  } else {
+    $("lockScreen").dataset.mode = "setup";
+    $("lockTitle").textContent = "Set your 4-digit PIN";
+    $("lockSubtitle").textContent = "This PIN will protect your HustleMoney data on this device.";
+    $("lockPrimaryBtn").textContent = "Save PIN";
+    $("lockResetBtn").hidden = true;
+  }
+  $("lockPinInput").value = "";
+  $("lockMessage").textContent = "";
+  setTimeout(() => $("lockPinInput").focus(), 50);
+}
+
+function hideLockScreen() {
+  $("lockScreen").style.display = "none";
+}
+
+function handleLockPrimary() {
+  const pin = $("lockPinInput").value.trim();
+  if (!/^\d{4}$/.test(pin)) {
+    $("lockMessage").textContent = "PIN must be 4 digits.";
+    return;
+  }
+
+  if ($("lockScreen").dataset.mode === "setup") {
+    localStorage.setItem(KEYS.pin, pin);
+    bootApp();
+    hideLockScreen();
+  } else if (pin === localStorage.getItem(KEYS.pin)) {
+    bootApp();
+    hideLockScreen();
+  } else {
+    $("lockMessage").textContent = "Incorrect PIN.";
+  }
+}
+
+function resetData() {
+  if (!confirm("This will erase ALL your HustleMoney data and your PIN on this device. Continue?")) return;
+  Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
+  location.reload();
+}
+
+function bootApp() {
+  if (appInitialized) return;
+  appInitialized = true;
+  loadData();
+  $("date").value = todayISO();
+  applyTranslations();
+  render();
+  registerServiceWorker();
+}
+
+function init() {
+  $("lockPrimaryBtn").addEventListener("click", handleLockPrimary);
+  $("lockResetBtn").addEventListener("click", resetData);
+  $("lockPinInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") handleLockPrimary();
+  });
+
+  $("transactionForm").addEventListener("submit", addTransaction);
+  $("undoBtn").addEventListener("click", undoLast);
+  $("clearBtn").addEventListener("click", clearAll);
+  $("exportBtn").addEventListener("click", exportCSV);
+  $("currency").addEventListener("change", () => {
+    currency = $("currency").value;
+    localStorage.setItem(KEYS.currency, currency);
+    render();
+  });
+  $("monthFilter").addEventListener("change", render);
+  $("langSelect").addEventListener("change", () => {
+    currentLang = $("langSelect").value;
+    localStorage.setItem(KEYS.language, currentLang);
+    applyTranslations();
+    render();
+  });
+  ["heroCtaPrimary", "heroCtaSecondary"].forEach((id) => {
+    $(id).addEventListener("click", () => $("app").scrollIntoView({ behavior: "smooth" }));
+  });
+  showLockScreen();
+}
+
+init();

@@ -2,6 +2,9 @@ const CACHE_NAME = "hustlemoney-cache-v1";
 const ASSETS = [
   "./",
   "./index.html",
+  "./styles.css",
+  "./app.js",
+  "./logo.png",
   "./manifest.webmanifest"
 ];
 
