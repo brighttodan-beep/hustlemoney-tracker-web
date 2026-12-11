@@ -226,7 +226,7 @@ async function startCloudSync() {
     transactions = normalizeTransactions(snapshot.docs.map((item) => ({
       ...item.data(),
       id: item.id
-    })).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    })).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))));
     saveTransactions();
     render();
   }, (error) => {
