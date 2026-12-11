@@ -1,30 +1,38 @@
-# hustlemoney-tracker-web
+# HustleMoney Tracker
 
-A mobile-friendly, browser-based income and expense tracker.
+A browser-based multi-company income and expense tracker with Firebase synchronization and manager-approved employee changes.
 
-## Files
+## Roles and registration
 
-- `index.html` - page structure and application markup
-- `styles.css` - responsive visual design
-- `app.js` - state, translations, transactions, charts, PIN protection, and exports
-- `sw.js` - offline service-worker cache
-- `manifest.webmanifest` - installable web-app metadata
-- `tutorial.html` - full bilingual tutorial page
-- `tutorial.css` - tutorial page layout
-- `tutorial.js` - English/French tutorial content
-- `firebase-config.js` - Firebase web configuration
-- `firestore.rules` - basic authenticated Firestore access rules
-- `firebase.json` - Firebase Hosting/Firestore configuration
+- **Company manager:** Register a company from the app. The first account becomes that company's manager.
+- **Employee:** Ask the company's manager for an invite code, then choose **Join as employee** and register with a personal email and password.
+- **Employee permissions:** Add transactions, view shared records, and submit edit/delete requests. Employees cannot directly update or delete saved transactions.
+- **Manager permissions:** Edit transactions, approve or reject employee requests, undo or clear records, and create or revoke employee invite codes.
 
-## Firebase setup
+Roles and access are enforced by Firestore Security Rules, not only by the interface. An invite code is a secret: anyone who has it can join that company as an employee.
 
-1. Open **Firebase Console > Authentication > Sign-in method**.
-2. Select **Add new provider**.
-3. Enable **Anonymous** and save.
-4. Open **Firebase Console > Firestore Database** and create the database.
-5. Publish [firestore.rules](firestore.rules) in the Firestore Rules tab.
-6. Deploy the web app files to GitHub Pages or Firebase Hosting.
-7. Open the app once to create the shared 4-digit PIN.
-8. Open the app on another device using the same PIN to view and update the same entries.
+## One-time Firebase deployment setup
 
-The error `Firebase: Error (auth/admin-restricted-operation)` means Anonymous Authentication is disabled. It will remain until the provider is enabled in Firebase.
+The app's Firebase project owner must complete these steps once before customers can register:
+
+1. Enable **Email/Password** under **Firebase Console > Authentication > Sign-in method**.
+2. Create a Cloud Firestore database.
+3. Publish [`firestore.rules`](firestore.rules).
+4. Add the deployed website host under **Authentication > Settings > Authorized domains**.
+5. Set the public web-app configuration in [`firebase-config.js`](firebase-config.js), then deploy the app.
+
+After deployment, each business can register itself in the app. Businesses do not need Firebase Console access, and managers invite employees from the **Manager** tab. Firebase Authentication and Firestore remain hosted in the Firebase project configured by the app owner; this setup does not create a separate Firebase project for each customer.
+
+Existing accounts without a user profile continue to use the legacy `main` business and are assigned a profile at their next sign-in. Existing transaction records are not moved or deleted.
+
+## Project files
+
+- `index.html` - application markup and role-specific panels
+- `styles.css` - responsive light theme
+- `app.js` - registration, sign-in, tenant selection, transactions, approvals, and Firebase synchronization
+- `firebase-config.js` - Firebase web-app configuration
+- `firestore.rules` - server-enforced registration, invite, member, transaction, and approval permissions
+- `firebase.json` / `firestore.indexes.json` - Firebase deployment configuration
+- `sw.js` - offline app shell cache
+- `tutorial.html`, `tutorial.css`, `tutorial.js` - user guide
+- `manifest.webmanifest`, `logo.png` - installable app metadata and brand image

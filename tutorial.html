@@ -31,7 +31,8 @@
       <a href="#add-expense" data-section="addExpense">Add expense</a>
       <a href="#review" data-section="review">Review records</a>
       <a href="#export" data-section="export">Export and backup</a>
-      <a href="#safety" data-section="safety">PIN and safety</a>
+      <a href="#roles" data-section="roles">Employee and manager</a>
+      <a href="#safety" data-section="safety">Accounts and safety</a>
     </nav>
 
     <section class="tutorial-section" id="getting-started">
@@ -39,11 +40,11 @@
       <div>
         <h2 data-key="gettingStartedTitle">Getting started</h2>
         <ol data-key="gettingStartedSteps">
-          <li>Open the app in a browser and create a 4-digit PIN.</li>
-          <li>Enter the PIN whenever you return to the app.</li>
+          <li>Managers register their company and manager account from the sign-in screen.</li>
+          <li>Employees choose Join as employee and register with the invite code shared by their manager.</li>
+          <li>After registering, sign in with your email and password.</li>
           <li>Select your business currency from the filter row.</li>
           <li>Choose English or Français under Language.</li>
-          <li>Entries entered with the shared PIN appear on every connected device.</li>
         </ol>
       </div>
     </section>
@@ -104,14 +105,29 @@
       </div>
     </section>
 
-    <section class="tutorial-section" id="safety">
+    <section class="tutorial-section" id="roles">
       <div class="step-number">6</div>
       <div>
-        <h2 data-key="safetyTitle">PIN and data safety</h2>
+        <h2 data-key="rolesTitle">Employee and manager access</h2>
+        <ul data-key="rolesSteps">
+          <li>Employees can add entries and view shared records.</li>
+          <li>Employees cannot directly edit or delete saved entries.</li>
+          <li>Employees use Request edit or Request delete to ask for a change.</li>
+          <li>Managers open the Manager tab to approve or reject pending requests.</li>
+          <li>Managers can edit entries directly, generate employee invite codes, and revoke unused codes.</li>
+          <li>Anyone with an active invite code can join that company. Share codes only with intended employees.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="tutorial-section" id="safety">
+      <div class="step-number">7</div>
+      <div>
+        <h2 data-key="safetyTitle">Accounts and data safety</h2>
         <ul data-key="safetySteps">
-          <li>Keep your PIN private and memorable.</li>
-          <li>Do not use Clear All unless you intend to delete every record.</li>
-          <li>Data syncs with Firebase so entries from devices using the shared PIN stay available together.</li>
+          <li>Use your own account. Do not share your password with coworkers.</li>
+          <li>Only the manager role can change or remove saved records.</li>
+          <li>Data syncs with Firebase for all authorized business accounts.</li>
           <li>Clearing browser storage does not remove the cloud records.</li>
           <li>Export a CSV before clearing browser data or replacing a device.</li>
         </ul>

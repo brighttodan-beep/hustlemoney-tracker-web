@@ -14,14 +14,42 @@
 <body>
   <div id="lockScreen" class="lock-screen" role="dialog" aria-modal="true">
     <div class="lock-card">
-      <h2 id="lockTitle">Set your 4-digit PIN</h2>
-      <p id="lockSubtitle">This PIN will protect your HustleMoney data on this device.</p>
-      <input id="lockPinInput" type="password" maxlength="4" inputmode="numeric" aria-label="4-digit PIN" />
-      <div class="lock-buttons">
-        <button id="lockPrimaryBtn">Save PIN</button>
-        <button id="lockResetBtn" class="danger small" hidden>Reset data &amp; PIN</button>
+      <h2>HustleMoney sign in</h2>
+      <p id="authHelp">Sign in, register a company, or join an existing company.</p>
+      <form id="authForm" class="auth-form">
+        <label for="authEmail">Email</label>
+        <input id="authEmail" type="email" autocomplete="username" required />
+        <label for="authPassword">Password</label>
+        <input id="authPassword" type="password" autocomplete="current-password" required />
+        <button id="authSubmit" type="submit">Sign in</button>
+      </form>
+      <div id="registrationChoices" class="auth-choice-row">
+        <button id="showCompanySignup" type="button" class="secondary small">Register company / manager</button>
+        <button id="showEmployeeSignup" type="button" class="secondary small">Join as employee</button>
       </div>
-      <p id="lockMessage" class="lock-message"></p>
+      <form id="companySignupForm" class="auth-form" hidden>
+        <h3>Register a company and manager</h3>
+        <label for="companyNameInput">Company name</label>
+        <input id="companyNameInput" type="text" maxlength="100" required />
+        <label for="companyManagerEmail">Manager email</label>
+        <input id="companyManagerEmail" type="email" autocomplete="username" required />
+        <label for="companyManagerPassword">Password (at least 6 characters)</label>
+        <input id="companyManagerPassword" type="password" autocomplete="new-password" minlength="6" required />
+        <button id="companySignupSubmit" type="submit">Register company</button>
+        <button type="button" class="secondary small backToSignIn">Back to sign in</button>
+      </form>
+      <form id="employeeSignupForm" class="auth-form" hidden>
+        <h3>Register as an employee</h3>
+        <label for="employeeInviteCode">Company invite code</label>
+        <input id="employeeInviteCode" type="text" autocomplete="off" required />
+        <label for="employeeSignupEmail">Your email</label>
+        <input id="employeeSignupEmail" type="email" autocomplete="username" required />
+        <label for="employeeSignupPassword">Password (at least 6 characters)</label>
+        <input id="employeeSignupPassword" type="password" autocomplete="new-password" minlength="6" required />
+        <button id="employeeSignupSubmit" type="submit">Join company</button>
+        <button type="button" class="secondary small backToSignIn">Back to sign in</button>
+      </form>
+      <p id="lockMessage" class="lock-message" role="status"></p>
     </div>
   </div>
 
@@ -45,6 +73,10 @@
 
     <section id="app" class="app-card-wrapper">
       <div class="app-container">
+        <div class="session-bar">
+          <span id="sessionIdentity"></span>
+          <button type="button" class="secondary small" id="signOutBtn">Sign out</button>
+        </div>
         <header class="title">
           <h2>Tracker Panel</h2>
           <p>HustleMoney Tracker v1.0 – Developed by Bright TODAN</p>
@@ -80,6 +112,7 @@
           <button type="button" class="tab-button" data-tab="add" aria-selected="false">Add Entry</button>
           <button type="button" class="tab-button" data-tab="transactions" aria-selected="false">Transactions</button>
           <button type="button" class="tab-button" data-tab="insights" aria-selected="false">Insights</button>
+          <button type="button" class="tab-button manager-only" data-tab="manager" aria-selected="false" hidden><span id="managerTabLabel">Manager</span> <span id="pendingCount"></span></button>
         </nav>
 
         <section class="tab-panel active" id="overviewPanel" data-panel="overview">
@@ -108,6 +141,7 @@
             <div class="btn-row">
               <button id="addBtn" type="submit">Add Transaction</button>
               <button id="undoBtn" type="button" class="secondary small">Undo Last</button>
+              <button id="cancelEditBtn" type="button" class="secondary small" hidden>Cancel edit</button>
             </div>
           </form>
         </section>
@@ -136,6 +170,24 @@
                 <tbody id="categoryTotalsBody"></tbody>
               </table>
             </div>
+          </section>
+        </section>
+
+        <section class="tab-panel manager-only" id="managerPanel" data-panel="manager" hidden>
+          <section class="card">
+            <h3 class="list-section-title" id="inviteTitle">Invite employees</h3>
+            <p class="chart-note">Create a company invite code. Share it privately; anyone with the code can join as an employee.</p>
+            <button type="button" id="createInviteBtn">Generate invite code</button>
+            <div id="inviteOutput" class="invite-output" hidden>
+              <input id="inviteCodeValue" type="text" readonly aria-label="New employee invite code" />
+              <button type="button" id="copyInviteBtn" class="secondary small">Copy</button>
+            </div>
+            <p id="inviteMessage" class="chart-note" role="status"></p>
+            <div id="inviteList" class="list"></div>
+          </section>
+          <section class="card">
+            <h3 class="list-section-title" id="approvalsTitle">Edit requests awaiting approval</h3>
+            <div id="approvalList" class="list"></div>
           </section>
         </section>
       </div>

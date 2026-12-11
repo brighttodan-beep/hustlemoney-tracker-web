@@ -1,12 +1,191 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function businessPath(businessId) {
+      return /databases/$(database)/documents/hustlemoney/$(businessId);
+    }
+
+    function memberPath(businessId, uid) {
+      return /databases/$(database)/documents/hustlemoney/$(businessId)/members/$(uid);
+    }
+
+    function profilePath(uid) {
+      return /databases/$(database)/documents/hustlemoneyUsers/$(uid);
+    }
+
+    function invitePath(businessId, codeHash) {
+      return /databases/$(database)/documents/hustlemoney/$(businessId)/joinCodes/$(codeHash);
+    }
+
+    function isMember(businessId) {
+      return signedIn() && exists(memberPath(businessId, request.auth.uid));
+    }
+
+    function isManager(businessId) {
+      return isMember(businessId)
+        && get(memberPath(businessId, request.auth.uid)).data.role == "manager";
+    }
+
+    function isEmployee(businessId) {
+      return isMember(businessId)
+        && get(memberPath(businessId, request.auth.uid)).data.role == "employee";
+    }
+
+    function validTransaction(data) {
+      return data.keys().hasAll(["type", "amount", "label", "date", "time", "category"])
+        && data.keys().hasOnly([
+          "id", "type", "amount", "label", "date", "time", "category",
+          "createdAt", "updatedAt", "createdBy", "updatedBy"
+        ])
+        && data.type in ["income", "expense"]
+        && data.amount is number
+        && data.amount > 0
+        && data.label is string
+        && data.date is string
+        && data.time is string
+        && data.category is string;
+    }
+
     match /hustlemoney/{businessId} {
-      allow read, write: if request.auth != null;
+      allow read: if isMember(businessId);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(["name", "ownerUid", "createdAt"])
+        && request.resource.data.keys().hasAll(["name", "ownerUid", "createdAt"])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt is string
+        && getAfter(memberPath(businessId, request.auth.uid)).data.role == "manager"
+        && getAfter(profilePath(request.auth.uid)).data.businessId == businessId
+        && getAfter(profilePath(request.auth.uid)).data.role == "manager";
+      allow update: if isManager(businessId);
+      allow delete: if false;
+
+      match /members/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || isManager(businessId));
+        allow list: if isManager(businessId);
+        allow create: if signedIn()
+          && uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(["role", "email", "createdAt", "inviteCodeHash"])
+          && request.resource.data.keys().hasAll(["role", "email", "createdAt"])
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.createdAt is string
+          && (
+            (
+              request.resource.data.role == "manager"
+              && !("inviteCodeHash" in request.resource.data.keys())
+              && getAfter(businessPath(businessId)).data.ownerUid == request.auth.uid
+              && getAfter(profilePath(uid)).data.businessId == businessId
+              && getAfter(profilePath(uid)).data.role == "manager"
+            )
+            || (
+              request.resource.data.role == "employee"
+              && request.resource.data.inviteCodeHash is string
+              && exists(invitePath(businessId, request.resource.data.inviteCodeHash))
+              && get(invitePath(businessId, request.resource.data.inviteCodeHash)).data.active == true
+              && getAfter(profilePath(uid)).data.businessId == businessId
+              && getAfter(profilePath(uid)).data.role == "employee"
+            )
+          );
+        allow update, delete: if false;
+      }
+
+      match /joinCodes/{codeHash} {
+        allow get: if signedIn();
+        allow list: if isManager(businessId);
+        allow create: if isManager(businessId)
+          && request.resource.data.keys().hasOnly(["active", "createdBy", "createdAt"])
+          && request.resource.data.keys().hasAll(["active", "createdBy", "createdAt"])
+          && request.resource.data.active == true
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string;
+        allow update: if isManager(businessId)
+          && resource.data.active == true
+          && request.resource.data.active == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["active", "revokedAt"])
+          && request.resource.data.revokedAt is string;
+        allow delete: if false;
+      }
 
       match /transactions/{transactionId} {
-        allow read, write: if request.auth != null;
+        allow read: if isMember(businessId);
+        allow create: if isMember(businessId)
+          && validTransaction(request.resource.data)
+          && request.resource.data.id == transactionId
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt is string
+          && request.resource.data.updatedAt is string;
+        allow update: if isManager(businessId) && validTransaction(request.resource.data);
+        allow delete: if isManager(businessId);
       }
+
+      match /editRequests/{requestId} {
+        allow read: if isManager(businessId)
+          || (isMember(businessId) && resource.data.requestedBy == request.auth.uid);
+        allow create: if isEmployee(businessId)
+          && request.resource.data.requestedBy == request.auth.uid
+          && request.resource.data.requestedByEmail == request.auth.token.email
+          && request.resource.data.status == "pending"
+          && request.resource.data.transactionId is string
+          && exists(/databases/$(database)/documents/hustlemoney/$(businessId)/transactions/$(request.resource.data.transactionId))
+          && request.resource.data.createdAt is string
+          && (
+            (
+              "operation" in request.resource.data.keys()
+              && request.resource.data.operation == "delete"
+              && request.resource.data.keys().hasOnly([
+                "transactionId", "operation", "requestedBy", "requestedByEmail", "status", "createdAt"
+              ])
+            )
+            || (
+              !("operation" in request.resource.data.keys())
+              && request.resource.data.proposed is map
+              && request.resource.data.proposed.keys().hasOnly([
+                "type", "amount", "category", "label", "date"
+              ])
+              && request.resource.data.proposed.keys().hasAll([
+                "type", "amount", "category", "label", "date"
+              ])
+              && request.resource.data.proposed.type in ["income", "expense"]
+              && request.resource.data.proposed.amount is number
+              && request.resource.data.proposed.amount > 0
+              && request.resource.data.proposed.category is string
+              && request.resource.data.proposed.label is string
+              && request.resource.data.proposed.date is string
+              && request.resource.data.keys().hasOnly([
+                "transactionId", "proposed", "requestedBy", "requestedByEmail", "status", "createdAt"
+              ])
+            )
+          );
+        allow update: if isManager(businessId)
+          && resource.data.status == "pending"
+          && request.resource.data.status in ["approved", "rejected"]
+          && request.resource.data.reviewedBy == request.auth.uid
+          && request.resource.data.reviewedAt is string
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "status", "reviewedBy", "reviewedAt"
+          ]);
+        allow delete: if isManager(businessId);
+      }
+    }
+
+    match /hustlemoneyUsers/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(["businessId", "role", "email", "createdAt"])
+        && request.resource.data.businessId is string
+        && request.resource.data.role in ["manager", "employee"]
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt is string
+        && getAfter(memberPath(request.resource.data.businessId, uid)).data.role == request.resource.data.role;
+      allow update, delete: if false;
     }
 
     match /{document=**} {

@@ -3,14 +3,14 @@ const tutorialTranslations = {
     tutorialEyebrow: "HustleMoney Guide",
     tutorialTitle: "How to use HustleMoney",
     openAppLink: "Open app",
-    nav: ["Getting started", "Add income", "Add expense", "Review records", "Export and backup", "PIN and safety"],
+    nav: ["Getting started", "Add income", "Add expense", "Review records", "Export and backup", "Employee and manager", "Accounts and safety"],
     gettingStartedTitle: "Getting started",
     gettingStartedSteps: [
-      "Open the app in a browser and create a 4-digit PIN.",
-      "Enter the PIN whenever you return to the app.",
+      "Managers register their company and manager account from the sign-in screen.",
+      "Employees choose Join as employee and register with the invite code shared by their manager.",
+      "After registering, sign in with your email and password.",
       "Select your business currency from the filter row.",
       "Choose English or Français under Language.",
-      "Entries entered with the shared PIN appear on every connected device."
     ],
     addIncomeTitle: "Add an income transaction",
     addIncomeSteps: [
@@ -33,7 +33,7 @@ const tutorialTranslations = {
     reviewTitle: "Review your business records",
     reviewSteps: [
       "Overview: View total income, total expenses, and balance.",
-      "Transactions: Read, export, undo, or clear entries.",
+      "Transactions: Read or export entries. Managers can also undo or clear them.",
       "Insights: Review expense totals and the category chart.",
       "Month: Filter the records for one month or All months."
     ],
@@ -44,11 +44,20 @@ const tutorialTranslations = {
       "Save the downloaded file to a safe folder or cloud storage.",
       "Repeat weekly or monthly for reliable backups."
     ],
-    safetyTitle: "PIN and data safety",
+    rolesTitle: "Employee and manager access",
+    rolesSteps: [
+      "Employees can add entries and view shared records.",
+      "Employees cannot directly edit or delete saved entries.",
+      "Use Request edit or Request delete to ask the manager for a change.",
+      "Managers open the Manager tab to approve or reject pending requests.",
+      "Managers can edit entries directly, generate employee invite codes, and revoke unused codes.",
+      "Anyone with an active invite code can join that company. Share codes only with intended employees."
+    ],
+    safetyTitle: "Accounts and data safety",
     safetySteps: [
-      "Keep your PIN private and memorable.",
-      "Do not use Clear All unless you intend to delete every record.",
-      "Data syncs with Firebase so shared-PIN devices stay in sync.",
+      "Use your own account. Do not share your password with coworkers.",
+      "Only the manager role can change or remove saved records.",
+      "Data syncs with Firebase for all authorized business accounts.",
       "Clearing browser storage does not remove the cloud records.",
       "Export a CSV before clearing browser data or replacing a device."
     ],
@@ -58,14 +67,14 @@ const tutorialTranslations = {
     tutorialEyebrow: "Guide HustleMoney",
     tutorialTitle: "Comment utiliser HustleMoney",
     openAppLink: "Ouvrir l'app",
-    nav: ["Premiers pas", "Ajouter revenu", "Ajouter dépense", "Consulter", "Exporter", "PIN et sécurité"],
+    nav: ["Premiers pas", "Ajouter revenu", "Ajouter dépense", "Consulter", "Exporter", "Employé et manager", "Comptes et sécurité"],
     gettingStartedTitle: "Premiers pas",
     gettingStartedSteps: [
-      "Ouvrez l'application dans un navigateur et créez un PIN à 4 chiffres.",
-      "Saisissez le PIN à chaque nouvelle ouverture.",
+      "Les managers inscrivent leur entreprise et leur compte depuis l'écran de connexion.",
+      "Les employés choisissent Rejoindre comme employé et s'inscrivent avec le code transmis par le manager.",
+      "Après l'inscription, connectez-vous avec votre adresse e-mail et votre mot de passe.",
       "Sélectionnez la devise de votre entreprise.",
       "Choisissez English ou Français dans la langue.",
-      "Les opérations enregistrées avec le PIN partagé apparaissent sur tous les appareils connectés."
     ],
     addIncomeTitle: "Ajouter un revenu",
     addIncomeSteps: [
@@ -88,7 +97,7 @@ const tutorialTranslations = {
     reviewTitle: "Consulter les données",
     reviewSteps: [
       "Vue globale : revenus totaux, dépenses totales et solde.",
-      "Opérations : consulter, exporter, annuler ou effacer.",
+      "Opérations : consulter et exporter. Le manager peut aussi annuler ou effacer.",
       "Analyses : dépenses par catégorie et graphique.",
       "Mois : filtrer un mois ou Tous les mois."
     ],
@@ -99,11 +108,20 @@ const tutorialTranslations = {
       "Enregistrez le fichier dans un dossier sûr ou dans le cloud.",
       "Faites une sauvegarde chaque semaine ou chaque mois."
     ],
-    safetyTitle: "PIN et sécurité des données",
+    rolesTitle: "Accès employé et manager",
+    rolesSteps: [
+      "Les employés peuvent ajouter des opérations et consulter les données partagées.",
+      "Les employés ne peuvent pas modifier ou supprimer directement les opérations.",
+      "Utilisez Demander une modification ou Demander la suppression.",
+      "Le manager ouvre l'onglet Manager pour accepter ou refuser les demandes.",
+      "Le manager peut modifier les opérations, générer des codes d'invitation et révoquer les codes inutilisés.",
+      "Toute personne ayant un code actif peut rejoindre l'entreprise. Partagez les codes uniquement avec les employés concernés."
+    ],
+    safetyTitle: "Comptes et sécurité des données",
     safetySteps: [
-      "Gardez votre PIN privé et mémorable.",
-      "N'utilisez Tout effacer que si vous voulez supprimer toutes les données.",
-      "Les données sont synchronisées avec Firebase entre les appareils utilisant le même PIN.",
+      "Utilisez votre compte personnel et ne partagez pas votre mot de passe.",
+      "Seul le rôle manager peut modifier ou supprimer les opérations enregistrées.",
+      "Les données sont synchronisées avec Firebase pour tous les comptes autorisés.",
       "Effacer les données du navigateur ne supprime pas les opérations cloud.",
       "Exportez un CSV avant d'effacer le navigateur ou de remplacer l'appareil."
     ],
@@ -113,7 +131,7 @@ const tutorialTranslations = {
 
 const keys = [
   "gettingStarted", "addIncome", "addExpense",
-  "review", "export", "safety"
+  "review", "export", "roles", "safety"
 ];
 
 function applyTutorialLanguage(language) {
@@ -133,6 +151,7 @@ function applyTutorialLanguage(language) {
     addExpense: "addExpenseTitle",
     review: "reviewTitle",
     export: "exportTitle",
+    roles: "rolesTitle",
     safety: "safetyTitle"
   };
   keys.forEach((key) => {

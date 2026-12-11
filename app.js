@@ -1,9 +1,12 @@
 import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
 import {
   getAuth,
-  signInAnonymously,
+  signInWithEmailAndPassword,
+  signOut,
+  deleteUser,
+  createUserWithEmailAndPassword,
   setPersistence,
-  inMemoryPersistence
+  browserLocalPersistence
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
 import {
   getFirestore,
@@ -11,20 +14,18 @@ import {
   getDoc,
   setDoc,
   collection,
-  query,
-  orderBy,
   onSnapshot,
   writeBatch,
   getDocs,
-  deleteDoc
+  deleteDoc,
+  updateDoc
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const KEYS = {
   transactions: "hustlemoney_transactions_v1",
   currency: "hustlemoney_currency_v1",
-  language: "hustlemoney_lang_v1",
-  pin: "hustlemoney_pin_v1"
+  language: "hustlemoney_lang_v1"
 };
 
 const translations = {
@@ -40,6 +41,12 @@ const translations = {
     totalIncomeLabel: "Total Income", totalExpenseLabel: "Total Expense", balanceLabel: "Balance",
     typeLabel: "Type", amountLabel: "Amount", categoryLabel: "Category", noteLabel: "Note (optional)", dateLabel: "Date",
     addTransactionButton: "Add Transaction", undoLastButton: "Undo Last", exportCsvButton: "Export CSV", clearAllButton: "Clear All",
+    signOutButton: "Sign out", managerTab: "Manager", inviteTitle: "Invite employees",
+    generateInviteButton: "Generate invite code", copyInviteButton: "Copy",
+    approvalsTitle: "Edit requests awaiting approval",
+    editEntryButton: "Edit", requestEditButton: "Request edit", requestDeleteButton: "Request delete",
+    saveChangesButton: "Save changes", submitEditRequestButton: "Submit edit request", cancelEditButton: "Cancel edit",
+    approveButton: "Approve", rejectButton: "Reject", noPendingRequests: "No requests are waiting for approval.",
     transactionsTitle: "Transactions", spendingTitle: "Spending by Category (expenses only, filtered by month)",
     chartNote: "This chart and table show expenses for the selected month. “All” includes every month.",
     tableHeaderCategory: "Category", tableHeaderAmount: "Amount", tableHeaderPercent: "% of expenses",
@@ -47,7 +54,7 @@ const translations = {
     alertEnterAmount: "Please enter an amount.", alertValidPositive: "Please enter a valid positive number.",
     alertNoUndo: "No transactions to undo.", alertConfirmClear: "Are you sure you want to delete ALL transactions?",
     alertNoDataExport: "No data to export.", lastUndonePrefix: "Last transaction undone:",
-    footerText: "Data is stored in your browser (local only).<br>HustleMoney Tracker – Bright TODAN.",
+    footerText: "Business records sync securely between authorized accounts.<br>HustleMoney Tracker – Bright TODAN.",
     catGeneral: "General", catFood: "Food", catTransport: "Transport", catInternet: "Internet",
     catRent: "Rent", catBusiness: "Business", catUSC: "USC", catCampusFrance: "Campus France",
     catSavings: "Savings", catOther: "Other / Custom"
@@ -64,6 +71,12 @@ const translations = {
     totalIncomeLabel: "Revenus totaux", totalExpenseLabel: "Dépenses totales", balanceLabel: "Solde",
     typeLabel: "Type", amountLabel: "Montant", categoryLabel: "Catégorie", noteLabel: "Note (optionnel)", dateLabel: "Date",
     addTransactionButton: "Ajouter l'opération", undoLastButton: "Annuler la dernière", exportCsvButton: "Exporter CSV", clearAllButton: "Tout effacer",
+    signOutButton: "Déconnexion", managerTab: "Manager", inviteTitle: "Inviter des employés",
+    generateInviteButton: "Générer un code d'invitation", copyInviteButton: "Copier",
+    approvalsTitle: "Demandes de modification à approuver",
+    editEntryButton: "Modifier", requestEditButton: "Demander modification", requestDeleteButton: "Demander suppression",
+    saveChangesButton: "Enregistrer", submitEditRequestButton: "Envoyer la demande", cancelEditButton: "Annuler",
+    approveButton: "Accepter", rejectButton: "Refuser", noPendingRequests: "Aucune demande en attente.",
     transactionsTitle: "Opérations", spendingTitle: "Dépenses par catégorie (dépenses uniquement, filtrées par mois)",
     chartNote: "Ce graphique et ce tableau montrent les dépenses du mois sélectionné. « Tous » inclut tous les mois.",
     tableHeaderCategory: "Catégorie", tableHeaderAmount: "Montant", tableHeaderPercent: "% des dépenses",
@@ -71,7 +84,7 @@ const translations = {
     alertEnterAmount: "Veuillez saisir un montant.", alertValidPositive: "Veuillez saisir un nombre positif valide.",
     alertNoUndo: "Aucune opération à annuler.", alertConfirmClear: "Voulez-vous supprimer TOUTES les opérations ?",
     alertNoDataExport: "Aucune donnée à exporter.", lastUndonePrefix: "Dernière opération annulée :",
-    footerText: "Les données sont stockées dans ton navigateur (en local).<br>HustleMoney Tracker – Bright TODAN.",
+    footerText: "Les données sont synchronisées entre les comptes autorisés.<br>HustleMoney Tracker – Bright TODAN.",
     catGeneral: "Général", catFood: "Nourriture", catTransport: "Transport", catInternet: "Internet",
     catRent: "Loyer", catBusiness: "Business", catUSC: "USC", catCampusFrance: "Campus France",
     catSavings: "Épargne", catOther: "Autre / Perso"
@@ -87,7 +100,15 @@ let firebaseApp = null;
 let firebaseAuth = null;
 let firebaseDb = null;
 let syncStarted = false;
-const BUSINESS_ID = "main";
+let currentUser = null;
+let userRole = null;
+let businessId = null;
+let editingTransactionId = null;
+let editingAsRequest = false;
+let requestUnsubscribe = null;
+let editRequests = [];
+let inviteUnsubscribe = null;
+const LEGACY_BUSINESS_ID = "main";
 
 const $ = (id) => document.getElementById(id);
 const t = (key) => translations[currentLang]?.[key] || key;
@@ -120,7 +141,9 @@ function normalizeTransactions(list) {
     time: tx.time || "",
     category: tx.category || "Uncategorized",
     createdAt: tx.createdAt || "",
-    updatedAt: tx.updatedAt || ""
+    updatedAt: tx.updatedAt || "",
+    createdBy: tx.createdBy || "",
+    updatedBy: tx.updatedBy || ""
   }));
 }
 
@@ -130,9 +153,8 @@ function createTransactionId() {
     : `tx-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-async function hashPin(pin) {
-  const encoded = new TextEncoder().encode(`hustlemoney:${pin}`);
-  const digest = await crypto.subtle.digest("SHA-256", encoded);
+async function hashInviteCode(code) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
@@ -141,25 +163,45 @@ async function initFirebase() {
     firebaseApp = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
     firebaseAuth = getAuth(firebaseApp);
     firebaseDb = getFirestore(firebaseApp);
-    await setPersistence(firebaseAuth, inMemoryPersistence);
-  }
-  if (!firebaseAuth.currentUser) {
-    await signInAnonymously(firebaseAuth);
+    await setPersistence(firebaseAuth, browserLocalPersistence);
   }
   return firebaseDb;
 }
 
-function businessDocument() {
-  return doc(firebaseDb, "hustlemoney", BUSINESS_ID);
+function businessDocument(tenantId = businessId) {
+  return doc(firebaseDb, "hustlemoney", tenantId);
+}
+
+function memberDocument(uid = currentUser.uid, tenantId = businessId) {
+  return doc(firebaseDb, "hustlemoney", tenantId, "members", uid);
+}
+
+function userProfileDocument(uid = currentUser.uid) {
+  return doc(firebaseDb, "hustlemoneyUsers", uid);
 }
 
 function transactionsCollection() {
-  return collection(firebaseDb, "hustlemoney", BUSINESS_ID, "transactions");
+  return collection(firebaseDb, "hustlemoney", businessId, "transactions");
+}
+
+function requestsCollection() {
+  return collection(firebaseDb, "hustlemoney", businessId, "editRequests");
+}
+
+function inviteCodesCollection(tenantId = businessId) {
+  return collection(firebaseDb, "hustlemoney", tenantId, "joinCodes");
+}
+
+function inviteCodeDocument(codeHash, tenantId = businessId) {
+  return doc(inviteCodesCollection(tenantId), codeHash);
 }
 
 function loadData() {
   try {
-    transactions = normalizeTransactions(JSON.parse(localStorage.getItem(KEYS.transactions) || "[]"));
+    const storageKey = businessId === LEGACY_BUSINESS_ID
+      ? KEYS.transactions
+      : `${KEYS.transactions}_${businessId}`;
+    transactions = normalizeTransactions(JSON.parse(localStorage.getItem(storageKey) || "[]"));
   } catch {
     transactions = [];
   }
@@ -170,24 +212,35 @@ function loadData() {
 }
 
 function saveTransactions() {
-  localStorage.setItem(KEYS.transactions, JSON.stringify(transactions));
+  const storageKey = businessId === LEGACY_BUSINESS_ID
+    ? KEYS.transactions
+    : `${KEYS.transactions}_${businessId}`;
+  localStorage.setItem(storageKey, JSON.stringify(transactions));
 }
 
 async function startCloudSync() {
   if (syncStarted) return;
   syncStarted = true;
-  await initFirebase();
-  const txQuery = query(transactionsCollection(), orderBy("createdAt", "asc"));
-  onSnapshot(txQuery, (snapshot) => {
+  if (!firebaseAuth.currentUser || !userRole) throw new Error("A signed-in business member is required.");
+  onSnapshot(transactionsCollection(), (snapshot) => {
     transactions = normalizeTransactions(snapshot.docs.map((item) => ({
-      id: item.id,
-      ...item.data()
-    })));
+      ...item.data(),
+      id: item.id
+    })).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
     saveTransactions();
     render();
   }, (error) => {
     console.error("Cloud sync failed:", error);
   });
+  if (userRole === "manager") {
+    requestUnsubscribe = onSnapshot(requestsCollection(), (snapshot) => {
+      editRequests = snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+      renderApprovalRequests(editRequests);
+    }, (error) => console.error("Could not load edit requests:", error));
+    inviteUnsubscribe = onSnapshot(inviteCodesCollection(), (snapshot) => {
+      renderInviteCodes(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+    }, (error) => console.error("Could not load company invites:", error));
+  }
 }
 
 async function saveCloudTransaction(tx) {
@@ -198,11 +251,22 @@ async function deleteCloudTransaction(txId) {
   await deleteDoc(doc(transactionsCollection(), txId));
 }
 
+async function deleteDocumentsInBatches(documents) {
+  for (let index = 0; index < documents.length; index += 450) {
+    const batch = writeBatch(firebaseDb);
+    documents.slice(index, index + 450).forEach((item) => batch.delete(item.ref));
+    await batch.commit();
+  }
+}
+
 async function clearCloudTransactions() {
   const snapshot = await getDocs(transactionsCollection());
-  const batch = writeBatch(firebaseDb);
-  snapshot.docs.forEach((item) => batch.delete(item.ref));
-  await batch.commit();
+  await deleteDocumentsInBatches(snapshot.docs);
+}
+
+async function clearCloudRequests() {
+  const snapshot = await getDocs(requestsCollection());
+  await deleteDocumentsInBatches(snapshot.docs);
 }
 
 function passesMonthFilter(tx) {
@@ -215,10 +279,19 @@ function passesMonthFilter(tx) {
 function applyTranslations() {
   const ids = ["heroBadge","heroSub","heroFeat1Title","heroFeat1Text","heroFeat2Title","heroFeat2Text","heroFeat3Title","heroFeat3Text","heroFeat4Title","heroFeat4Text","heroCtaPrimary","heroCtaSecondary","currencyLabel","monthLabel","languageLabel","totalIncomeLabel","totalExpenseLabel","balanceLabel","typeLabel","amountLabel","categoryLabel","noteLabel","dateLabel","transactionsTitle","spendingTitle","chartNote","tableHeaderCategory","tableHeaderAmount","tableHeaderPercent"];
   ids.forEach((id) => { if ($(id)) $(id).textContent = t(id); });
-  $("addBtn").textContent = t("addTransactionButton");
+  $("addBtn").textContent = editingTransactionId
+    ? t(editingAsRequest ? "submitEditRequestButton" : "saveChangesButton")
+    : t("addTransactionButton");
   $("undoBtn").textContent = t("undoLastButton");
   $("exportBtn").textContent = t("exportCsvButton");
   $("clearBtn").textContent = t("clearAllButton");
+  $("signOutBtn").textContent = t("signOutButton");
+  $("managerTabLabel").textContent = t("managerTab");
+  $("inviteTitle").textContent = t("inviteTitle");
+  $("createInviteBtn").textContent = t("generateInviteButton");
+  $("copyInviteBtn").textContent = t("copyInviteButton");
+  $("approvalsTitle").textContent = t("approvalsTitle");
+  $("cancelEditBtn").textContent = t("cancelEditButton");
   $("footerText").innerHTML = t("footerText");
 
   const categoryKeys = { General: "catGeneral", Food: "catFood", Transport: "catTransport", Internet: "catInternet", Rent: "catRent", Business: "catBusiness", USC: "catUSC", "Campus France": "catCampusFrance", Savings: "catSavings", Other: "catOther" };
@@ -297,30 +370,45 @@ function render() {
     if (tx.type === "expense") expense += tx.amount;
     const row = document.createElement("div");
     row.className = "tx-item";
-    row.innerHTML = `<div class="tx-left"><div class="tx-type"></div><div class="tx-label"></div><div class="tx-meta"></div></div><div></div>`;
+    row.innerHTML = `<div class="tx-left"><div class="tx-type"></div><div class="tx-label"></div><div class="tx-meta"></div></div><div class="tx-actions"><strong class="tx-value"></strong><button type="button" class="secondary small tx-action"></button><button type="button" class="danger small tx-delete-request" hidden>Request delete</button></div>`;
     row.querySelector(".tx-type").textContent = tx.type === "income" ? "INCOME" : "EXPENSE";
     row.querySelector(".tx-label").textContent = `${tx.category || "Uncategorized"}${tx.label ? " – " + tx.label : ""}`;
     row.querySelector(".tx-meta").textContent = `${tx.date || t("noDate")}${tx.time ? " · " + tx.time : ""}`;
-    const amount = row.lastElementChild;
+    const amount = row.querySelector(".tx-value");
     amount.className = tx.type === "income" ? "tx-amount-income" : "tx-amount-expense";
     amount.textContent = `${tx.type === "income" ? "+" : "-"} ${currencySymbol()} ${formatNumber(tx.amount)}`;
+    const action = row.querySelector(".tx-action");
+    action.dataset.id = tx.id;
+    row.querySelector(".tx-delete-request").dataset.id = tx.id;
+    if (userRole === "manager") {
+      action.textContent = t("editEntryButton");
+      action.dataset.action = "edit";
+    } else {
+      action.textContent = t("requestEditButton");
+      action.dataset.action = "request";
+      const deleteRequest = row.querySelector(".tx-delete-request");
+      deleteRequest.textContent = t("requestDeleteButton");
+      deleteRequest.hidden = false;
+    }
     $("txList").appendChild(row);
   });
 
   $("totalIncome").textContent = `${currencySymbol()} ${formatNumber(income)}`;
   $("totalExpense").textContent = `${currencySymbol()} ${formatNumber(expense)}`;
   $("balance").textContent = `${currencySymbol()} ${formatNumber(income - expense)}`;
+  $("undoBtn").hidden = userRole !== "manager";
+  $("clearBtn").hidden = userRole !== "manager";
   updateChart(filtered.filter((tx) => tx.type === "expense"));
+  if (userRole === "manager") renderApprovalRequests(editRequests);
 }
 
-function addTransaction(event) {
+async function addTransaction(event) {
   event.preventDefault();
   const amount = Number($("amount").value);
   if (!$("amount").value.trim()) { alert(t("alertEnterAmount")); return; }
   if (!Number.isFinite(amount) || amount <= 0) { alert(t("alertValidPositive")); return; }
 
-  transactions.push({
-    id: createTransactionId(),
+  const entry = {
     type: $("type").value,
     amount,
     label: $("label").value.trim(),
@@ -330,40 +418,288 @@ function addTransaction(event) {
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
     createdBy: firebaseAuth?.currentUser?.uid || ""
-  });
-  saveTransactions();
-  saveCloudTransaction(transactions[transactions.length - 1]).catch((error) => {
-    console.error("Could not sync transaction:", error);
-  });
-  render();
-  $("amount").value = "";
-  $("label").value = "";
+  };
+
+  try {
+    if (editingTransactionId) {
+      if (userRole === "manager" && !editingAsRequest) {
+        await updateDoc(doc(transactionsCollection(), editingTransactionId), {
+          type: entry.type,
+          amount: entry.amount,
+          label: entry.label,
+          category: entry.category,
+          date: entry.date,
+          updatedAt: entry.updatedAt,
+          updatedBy: currentUser.uid
+        });
+      } else {
+        await setDoc(doc(requestsCollection(), createTransactionId()), {
+          transactionId: editingTransactionId,
+          proposed: { type: entry.type, amount: entry.amount, category: entry.category, label: entry.label, date: entry.date },
+          requestedBy: currentUser.uid,
+          requestedByEmail: currentUser.email || "",
+          status: "pending",
+          createdAt: new Date().toISOString()
+        });
+        $("employeeMessage").textContent = "";
+        alert("Your edit request was sent to the manager.");
+      }
+    } else {
+      entry.id = createTransactionId();
+      entry.createdBy = currentUser.uid;
+      await saveCloudTransaction(entry);
+    }
+    resetTransactionForm();
+  } catch (error) {
+    console.error("Could not save transaction:", error);
+    alert("Could not save this transaction. Check your connection and try again.");
+  }
 }
 
-function undoLast() {
-  if (!transactions.length) { alert(t("alertNoUndo")); return; }
-  const last = transactions.pop();
-  saveTransactions();
-  if (last.id) {
-    deleteCloudTransaction(last.id).catch((error) => console.error("Could not sync undo:", error));
+function resetTransactionForm() {
+  editingTransactionId = null;
+  editingAsRequest = false;
+  $("transactionForm").reset();
+  $("date").value = todayISO();
+  $("addBtn").textContent = t("addTransactionButton");
+  $("cancelEditBtn").hidden = true;
+}
+
+function startTransactionEdit(transactionId, requestApproval) {
+  const tx = transactions.find((item) => item.id === transactionId);
+  if (!tx) return;
+  editingTransactionId = transactionId;
+  editingAsRequest = requestApproval;
+  $("type").value = tx.type;
+  $("amount").value = tx.amount;
+  $("category").value = tx.category;
+  $("label").value = tx.label;
+  $("date").value = tx.date || todayISO();
+  $("addBtn").textContent = requestApproval ? t("submitEditRequestButton") : t("saveChangesButton");
+  $("cancelEditBtn").hidden = false;
+  switchTab("add");
+}
+
+async function onTransactionAction(event) {
+  const button = event.target.closest(".tx-action");
+  if (!button) return;
+  if (button.dataset.action === "edit" && userRole === "manager") {
+    startTransactionEdit(button.dataset.id, false);
+  } else if (button.dataset.action === "request" && userRole === "employee") {
+    startTransactionEdit(button.dataset.id, true);
   }
+}
+
+async function requestTransactionDeletion(event) {
+  const button = event.target.closest(".tx-delete-request");
+  if (!button || userRole !== "employee") return;
+  const tx = transactions.find((item) => item.id === button.dataset.id);
+  if (!tx || !confirm("Send a request to delete this entry? The entry remains until a manager approves.")) return;
+  try {
+    await setDoc(doc(requestsCollection(), createTransactionId()), {
+      transactionId: tx.id,
+      operation: "delete",
+      requestedBy: currentUser.uid,
+      requestedByEmail: currentUser.email || "",
+      status: "pending",
+      createdAt: new Date().toISOString()
+    });
+    alert("Your delete request was sent to the manager.");
+  } catch (error) {
+    console.error("Could not send delete request:", error);
+    alert("Could not send the request. Check your connection and try again.");
+  }
+}
+
+function renderApprovalRequests(requests) {
+  const list = $("approvalList");
+  list.innerHTML = "";
+  const pending = requests.filter((request) => request.status === "pending");
+  $("pendingCount").textContent = pending.length ? `(${pending.length})` : "";
+  if (!pending.length) {
+    const empty = document.createElement("p");
+    empty.className = "chart-note";
+    empty.textContent = t("noPendingRequests");
+    list.appendChild(empty);
+    return;
+  }
+
+  pending.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  pending.forEach((request) => {
+    const card = document.createElement("article");
+    card.className = "approval-request";
+    const summary = document.createElement("p");
+    const tx = transactions.find((item) => item.id === request.transactionId);
+    const currentEntry = tx
+      ? `${tx.type} ${currencySymbol()} ${formatNumber(tx.amount)} · ${tx.category} · ${tx.date || t("noDate")}${tx.label ? ` · ${tx.label}` : ""}`
+      : "Entry not found";
+    const proposedEntry = request.operation === "delete"
+      ? "Delete this entry"
+      : `${request.proposed?.type} ${currencySymbol()} ${formatNumber(request.proposed?.amount)} · ${request.proposed?.category} · ${request.proposed?.date}${request.proposed?.label ? ` · ${request.proposed.label}` : ""}`;
+    summary.textContent = `${request.requestedByEmail || request.requestedBy} — Current: ${currentEntry}. Requested: ${proposedEntry}.`;
+    const controls = document.createElement("div");
+    controls.className = "btn-row compact";
+    ["approve", "reject"].forEach((decision) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = decision === "approve" ? "small" : "danger small";
+      button.textContent = decision === "approve" ? t("approveButton") : t("rejectButton");
+      button.dataset.requestId = request.id;
+      button.dataset.decision = decision;
+      controls.appendChild(button);
+    });
+    card.append(summary, controls);
+    list.appendChild(card);
+  });
+}
+
+async function decideEditRequest(event) {
+  const button = event.target.closest("[data-request-id][data-decision]");
+  if (!button || userRole !== "manager") return;
+  const requestId = button.dataset.requestId;
+  const decision = button.dataset.decision;
+  try {
+    const requestRef = doc(requestsCollection(), requestId);
+    const requestSnapshot = await getDoc(requestRef);
+    if (!requestSnapshot.exists() || requestSnapshot.data().status !== "pending") {
+      throw new Error("This request is no longer pending.");
+    }
+    const request = requestSnapshot.data();
+    const batch = writeBatch(firebaseDb);
+    if (decision === "approve") {
+      const transactionRef = doc(transactionsCollection(), request.transactionId);
+      if (request.operation === "delete") {
+        batch.delete(transactionRef);
+      } else {
+        batch.update(transactionRef, {
+          ...request.proposed,
+          updatedAt: new Date().toISOString(),
+          updatedBy: currentUser.uid
+        });
+      }
+    }
+    batch.update(requestRef, {
+      status: decision === "approve" ? "approved" : "rejected",
+      reviewedBy: currentUser.uid,
+      reviewedAt: new Date().toISOString()
+    });
+    await batch.commit();
+  } catch (error) {
+    console.error("Could not process edit request:", error);
+    alert("Could not process this request. Refresh and try again.");
+  }
+}
+
+async function createInviteCode() {
+  if (userRole !== "manager") return;
+  const code = `${businessId}.${crypto.randomUUID()}`;
+  const codeHash = await hashInviteCode(code);
+  try {
+    await setDoc(inviteCodeDocument(codeHash), {
+      active: true,
+      createdBy: currentUser.uid,
+      createdAt: new Date().toISOString()
+    });
+    $("inviteCodeValue").value = code;
+    $("inviteOutput").hidden = false;
+    $("inviteMessage").textContent = "Copy and share this code privately. It will not be shown again.";
+  } catch (error) {
+    console.error("Could not create company invite:", error);
+    $("inviteMessage").textContent = "Could not create an invite code. Check your connection and try again.";
+  }
+}
+
+function renderInviteCodes(invites) {
+  const list = $("inviteList");
+  list.innerHTML = "";
+  if (!invites.length) {
+    list.textContent = "No invite codes have been created.";
+    return;
+  }
+  invites.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  invites.forEach((invite) => {
+    const item = document.createElement("div");
+    item.className = "invite-row";
+    const status = document.createElement("span");
+    status.textContent = `${invite.active ? "Active" : "Revoked"} invite · ${new Date(invite.createdAt).toLocaleDateString()}`;
+    item.appendChild(status);
+    if (invite.active) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "danger small";
+      button.textContent = "Revoke";
+      button.dataset.inviteHash = invite.id;
+      item.appendChild(button);
+    }
+    list.appendChild(item);
+  });
+}
+
+async function revokeInviteCode(event) {
+  const button = event.target.closest("[data-invite-hash]");
+  if (!button || userRole !== "manager") return;
+  if (!confirm("Revoke this invite code? Employees who have not joined with it will no longer be able to use it.")) return;
+  try {
+    await updateDoc(inviteCodeDocument(button.dataset.inviteHash), {
+      active: false,
+      revokedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error("Could not revoke company invite:", error);
+    alert("Could not revoke this invite. Refresh and try again.");
+  }
+}
+
+async function copyInviteCode() {
+  try {
+    await navigator.clipboard.writeText($("inviteCodeValue").value);
+    $("inviteMessage").textContent = "Invite code copied.";
+  } catch (error) {
+    console.error("Could not copy invite code:", error);
+    $("inviteCodeValue").select();
+    $("inviteMessage").textContent = "Copy the selected invite code.";
+  }
+}
+
+async function undoLast() {
+  if (userRole !== "manager") return;
+  if (!transactions.length) { alert(t("alertNoUndo")); return; }
+  const last = transactions[transactions.length - 1];
+  if (last.id) {
+    try {
+      await deleteCloudTransaction(last.id);
+    } catch (error) {
+      console.error("Could not sync undo:", error);
+      alert("Could not remove the entry from shared data.");
+      return;
+    }
+  }
+  transactions.pop();
+  saveTransactions();
   render();
   alert(`${t("lastUndonePrefix")} ${last.type} - ${currencySymbol()} ${formatNumber(last.amount)} (${last.category || "Uncategorized"}${last.label ? " – " + last.label : ""})`);
 }
 
-function clearAll() {
+async function clearAll() {
+  if (userRole !== "manager") return;
   if (!confirm(t("alertConfirmClear"))) return;
-  transactions = [];
-  saveTransactions();
-  clearCloudTransactions().catch((error) => console.error("Could not sync clear:", error));
-  render();
+  try {
+    await Promise.all([clearCloudTransactions(), clearCloudRequests()]);
+    transactions = [];
+    saveTransactions();
+    render();
+  } catch (error) {
+    console.error("Could not sync clear:", error);
+    alert("Could not clear shared records. Refresh and try again.");
+  }
 }
 
 function exportCSV() {
   if (!transactions.length) { alert(t("alertNoDataExport")); return; }
-  const header = ["type", "amount", "category", "label", "date", "time", "currency"];
+  const header = ["type", "amount", "category", "label", "date", "time", "currency", "createdBy", "updatedBy", "updatedAt"];
   const rows = transactions.map((tx) => [
-    tx.type, tx.amount, tx.category || "", tx.label || "", tx.date || "", tx.time || "", currency
+    tx.type, tx.amount, tx.category || "", tx.label || "", tx.date || "", tx.time || "",
+    currency, tx.createdBy || "", tx.updatedBy || "", tx.updatedAt || ""
   ]);
   const csv = [header, ...rows].map((row) =>
     row.map((field) => `"${String(field).replace(/"/g, '""')}"`).join(",")
@@ -385,107 +721,281 @@ function registerServiceWorker() {
   }
 }
 
-async function showLockScreen() {
+function setRegistrationView(view = "login") {
+  const isLogin = view === "login";
+  $("authForm").hidden = !isLogin;
+  $("registrationChoices").hidden = !isLogin;
+  $("companySignupForm").hidden = view !== "company";
+  $("employeeSignupForm").hidden = view !== "employee";
+}
+
+function showAuthScreen(message = "", view = "login") {
   $("lockScreen").style.display = "flex";
-  loadData();
-  let sharedPinExists = false;
+  $("lockMessage").textContent = message;
+  $("authPassword").value = "";
+  setRegistrationView(view);
+}
+
+async function openUserSession(user) {
+  currentUser = user;
+  const profileRef = userProfileDocument(user.uid);
+  const profileSnapshot = await getDoc(profileRef);
+  let profile = profileSnapshot.data();
+
+  if (!profileSnapshot.exists()) {
+    const legacyMemberSnapshot = await getDoc(memberDocument(user.uid, LEGACY_BUSINESS_ID));
+    const legacyMember = legacyMemberSnapshot.data();
+    if (!legacyMemberSnapshot.exists() || !["manager", "employee"].includes(legacyMember?.role)) {
+      await signOut(firebaseAuth);
+      currentUser = null;
+      showAuthScreen("This account is not registered with a company. Register a company or join with an invite code.");
+      return false;
+    }
+    profile = {
+      businessId: LEGACY_BUSINESS_ID,
+      role: legacyMember.role,
+      email: user.email || "",
+      createdAt: new Date().toISOString()
+    };
+    await setDoc(profileRef, profile);
+  }
+
+  if (!profile || typeof profile.businessId !== "string" || !["manager", "employee"].includes(profile.role)) {
+    await signOut(firebaseAuth);
+    currentUser = null;
+    showAuthScreen("This account has an invalid company profile. Contact support.");
+    return false;
+  }
+  businessId = profile.businessId;
+  const memberSnapshot = await getDoc(memberDocument(user.uid, businessId));
+  const member = memberSnapshot.data();
+  if (!memberSnapshot.exists() || !["manager", "employee"].includes(member?.role) || member.role !== profile.role) {
+    await signOut(firebaseAuth);
+    currentUser = null;
+    businessId = null;
+    showAuthScreen("This account does not have valid access to its company.");
+    return false;
+  }
+
+  userRole = member.role;
+  const companySnapshot = await getDoc(businessDocument(businessId));
+  const companyName = companySnapshot.data()?.name || "HustleMoney legacy company";
+  $("sessionIdentity").textContent = `${member.email || user.email} · ${userRole} · ${companyName}`;
+  $("authPassword").value = "";
+  $("companyManagerPassword").value = "";
+  $("employeeSignupPassword").value = "";
+  document.querySelectorAll(".manager-only").forEach((element) => {
+    element.hidden = userRole !== "manager";
+  });
+  $("lockScreen").style.display = "none";
+  bootApp();
+  return true;
+}
+
+async function restoreSession() {
+  showAuthScreen();
   try {
     await initFirebase();
-    const sharedSettings = await getDoc(businessDocument());
-    sharedPinExists = sharedSettings.exists() && Boolean(sharedSettings.data().pinHash);
-  } catch (error) {
-    console.error("Could not reach shared account:", error);
-    if (error.code === "auth/admin-restricted-operation") {
-      $("lockMessage").textContent =
-        "Firebase Anonymous sign-in is disabled. Enable it in Firebase Authentication > Sign-in method.";
-    } else {
-      $("lockMessage").textContent = "Could not connect to shared data.";
+    if (firebaseAuth.currentUser) {
+      if (firebaseAuth.currentUser.isAnonymous) {
+        await signOut(firebaseAuth);
+      } else {
+        await openUserSession(firebaseAuth.currentUser);
+      }
     }
+  } catch (error) {
+    console.error("Could not restore sign-in:", error);
+    showAuthScreen("Could not connect to Firebase. Check your connection and try again.");
   }
-
-  if (sharedPinExists) {
-    $("lockScreen").dataset.mode = "unlock";
-    $("lockTitle").textContent = "Enter your PIN";
-    $("lockSubtitle").textContent = "This protects your HustleMoney data on this device.";
-    $("lockPrimaryBtn").textContent = "Unlock";
-    $("lockResetBtn").hidden = false;
-  } else {
-    $("lockScreen").dataset.mode = "setup";
-    $("lockTitle").textContent = "Set your 4-digit PIN";
-    $("lockSubtitle").textContent = "This PIN will protect your HustleMoney data on this device.";
-    $("lockPrimaryBtn").textContent = "Save PIN";
-    $("lockResetBtn").hidden = true;
-  }
-  $("lockPinInput").value = "";
-  if (!($("lockMessage").textContent)) $("lockMessage").textContent = "";
-  setTimeout(() => $("lockPinInput").focus(), 50);
 }
 
-function hideLockScreen() {
-  $("lockScreen").style.display = "none";
+async function handleSignIn(event) {
+  event.preventDefault();
+  const submit = $("authSubmit");
+  submit.disabled = true;
+  $("lockMessage").textContent = "Signing in…";
+  try {
+    await initFirebase();
+    const credentials = await signInWithEmailAndPassword(
+      firebaseAuth,
+      $("authEmail").value.trim(),
+      $("authPassword").value
+    );
+    await openUserSession(credentials.user);
+  } catch (error) {
+    console.error("Sign-in failed:", error);
+    const message = error.code === "auth/invalid-credential" || error.code === "auth/wrong-password"
+      ? "Email or password is incorrect."
+      : error.code === "auth/operation-not-allowed"
+        ? "Enable Email/Password sign-in in Firebase Authentication."
+      : error.code === "auth/too-many-requests"
+        ? "Too many sign-in attempts. Wait a while and try again."
+        : "Could not sign in. Check your connection and account details.";
+    showAuthScreen(message);
+  } finally {
+    submit.disabled = false;
+  }
 }
 
-async function handleLockPrimary() {
-  const pin = $("lockPinInput").value.trim();
-  if (!/^\d{4}$/.test(pin)) {
-    $("lockMessage").textContent = "PIN must be 4 digits.";
-    return;
-  }
-
-  if ($("lockScreen").dataset.mode === "setup") {
-    try {
-      await initFirebase();
-      await setDoc(businessDocument(), {
-        pinHash: await hashPin(pin),
-        updatedAt: new Date().toISOString()
-      });
-      const migration = transactions.map((tx) => ({
-        id: tx.id || createTransactionId(),
-        ...tx
-      }));
-      const batch = writeBatch(firebaseDb);
-      migration.forEach((tx) => {
-        batch.set(doc(transactionsCollection(), tx.id), tx);
-      });
-      if (migration.length) await batch.commit();
-    } catch (error) {
-      $("lockMessage").textContent =
-        error.code === "auth/admin-restricted-operation"
-          ? "Enable Anonymous sign-in in Firebase Authentication > Sign-in method."
-          : "Could not connect to shared data.";
-      console.error(error);
+async function registerCompany(event) {
+  event.preventDefault();
+  const submit = $("companySignupSubmit");
+  submit.disabled = true;
+  let createdUser = null;
+  let companyCreated = false;
+  try {
+    const companyName = $("companyNameInput").value.trim();
+    if (!companyName) {
+      $("lockMessage").textContent = "Enter a company name.";
       return;
     }
-    bootApp();
-    hideLockScreen();
-  } else {
-    try {
-      await initFirebase();
-      const sharedSettings = await getDoc(businessDocument());
-      const pinHash = sharedSettings.data()?.pinHash;
-      if (pinHash && await hashPin(pin) === pinHash) {
-        bootApp();
-        hideLockScreen();
-      } else {
-        $("lockMessage").textContent = "Incorrect PIN.";
+    await initFirebase();
+    const credentials = await createUserWithEmailAndPassword(
+      firebaseAuth,
+      $("companyManagerEmail").value.trim(),
+      $("companyManagerPassword").value
+    );
+    createdUser = credentials.user;
+    const newBusinessId = crypto.randomUUID();
+    const email = credentials.user.email || $("companyManagerEmail").value.trim();
+    const createdAt = new Date().toISOString();
+    const batch = writeBatch(firebaseDb);
+    batch.set(businessDocument(newBusinessId), {
+      name: companyName,
+      ownerUid: credentials.user.uid,
+      createdAt
+    });
+    batch.set(memberDocument(credentials.user.uid, newBusinessId), {
+      role: "manager",
+      email,
+      createdAt
+    });
+    batch.set(userProfileDocument(credentials.user.uid), {
+      businessId: newBusinessId,
+      role: "manager",
+      email,
+      createdAt
+    });
+    await batch.commit();
+    companyCreated = true;
+    $("companySignupForm").reset();
+    await openUserSession(credentials.user);
+  } catch (error) {
+    console.error("Company registration failed:", error);
+    if (createdUser && !companyCreated) {
+      try {
+        await deleteUser(createdUser);
+      } catch (rollbackError) {
+        console.error("Could not remove incomplete company registration:", rollbackError);
       }
-    } catch (error) {
-      $("lockMessage").textContent = "Could not connect to shared data.";
-      console.error(error);
+      try {
+        await signOut(firebaseAuth);
+      } catch (signOutError) {
+        console.error("Could not sign out after failed company registration:", signOutError);
+      }
+    } else if (createdUser) {
+      try {
+        await signOut(firebaseAuth);
+      } catch (signOutError) {
+        console.error("Could not sign out after company registration:", signOutError);
+      }
+      showAuthScreen("Company registered, but could not open the account. Please sign in.");
     }
+    if (!createdUser || !companyCreated) {
+      $("lockMessage").textContent = error.code === "auth/email-already-in-use"
+        ? "An account already uses this email."
+        : error.code === "auth/operation-not-allowed"
+          ? "Enable Email/Password sign-in in Firebase Authentication."
+          : "Could not register the company. Check the information and try again.";
+    }
+  } finally {
+    submit.disabled = false;
   }
 }
 
-async function resetData() {
-  if (!confirm("This will erase ALL your HustleMoney data and your PIN on this device. Continue?")) return;
+async function registerEmployee(event) {
+  event.preventDefault();
+  const submit = $("employeeSignupSubmit");
+  submit.disabled = true;
+  let createdUser = null;
+  let membershipCreated = false;
   try {
+    const inviteCode = $("employeeInviteCode").value.trim();
+    const separator = inviteCode.indexOf(".");
+    if (separator <= 0 || separator === inviteCode.length - 1) {
+      throw Object.assign(new Error("Invalid invite code"), { code: "invite/invalid" });
+    }
+    const tenantId = inviteCode.slice(0, separator);
     await initFirebase();
-    await clearCloudTransactions();
-    await deleteDoc(businessDocument());
+    const credentials = await createUserWithEmailAndPassword(
+      firebaseAuth,
+      $("employeeSignupEmail").value.trim(),
+      $("employeeSignupPassword").value
+    );
+    createdUser = credentials.user;
+    const codeHash = await hashInviteCode(inviteCode);
+    const inviteSnapshot = await getDoc(inviteCodeDocument(codeHash, tenantId));
+    if (!inviteSnapshot.exists() || inviteSnapshot.data().active !== true) {
+      throw Object.assign(new Error("Invalid invite code"), { code: "invite/invalid" });
+    }
+    const email = credentials.user.email || $("employeeSignupEmail").value.trim();
+    const createdAt = new Date().toISOString();
+    const batch = writeBatch(firebaseDb);
+    batch.set(memberDocument(credentials.user.uid, tenantId), {
+      role: "employee",
+      email,
+      inviteCodeHash: codeHash,
+      createdAt
+    });
+    batch.set(userProfileDocument(credentials.user.uid), {
+      businessId: tenantId,
+      role: "employee",
+      email,
+      createdAt
+    });
+    await batch.commit();
+    membershipCreated = true;
+    $("employeeSignupForm").reset();
+    await openUserSession(credentials.user);
   } catch (error) {
-    console.error("Could not reset shared data:", error);
+    console.error("Employee registration failed:", error);
+    if (createdUser && !membershipCreated) {
+      try {
+        await deleteUser(createdUser);
+      } catch (rollbackError) {
+        console.error("Could not remove incomplete employee registration:", rollbackError);
+      }
+      try {
+        await signOut(firebaseAuth);
+      } catch (signOutError) {
+        console.error("Could not sign out after failed employee registration:", signOutError);
+      }
+    } else if (createdUser) {
+      try {
+        await signOut(firebaseAuth);
+      } catch (signOutError) {
+        console.error("Could not sign out after employee registration:", signOutError);
+      }
+      showAuthScreen("Employee registration finished, but could not open the account. Please sign in.");
+    }
+    if (!createdUser || !membershipCreated) {
+      $("lockMessage").textContent = error.code === "invite/invalid"
+        ? "That company invite code is invalid or has been revoked."
+        : error.code === "auth/email-already-in-use"
+          ? "An account already uses this email. Sign in with that account instead."
+          : error.code === "auth/operation-not-allowed"
+            ? "Enable Email/Password sign-in in Firebase Authentication."
+            : "Could not join the company. Check the invite code and try again.";
+    }
+  } finally {
+    submit.disabled = false;
   }
-  Object.values(KEYS).forEach((key) => localStorage.removeItem(key));
+}
+
+async function handleSignOut() {
+  if (requestUnsubscribe) requestUnsubscribe();
+  if (inviteUnsubscribe) inviteUnsubscribe();
+  await signOut(firebaseAuth);
   location.reload();
 }
 
@@ -517,13 +1027,23 @@ function bootApp() {
 }
 
 function init() {
-  $("lockPrimaryBtn").addEventListener("click", handleLockPrimary);
-  $("lockResetBtn").addEventListener("click", resetData);
-  $("lockPinInput").addEventListener("keydown", (event) => {
-    if (event.key === "Enter") handleLockPrimary();
+  $("authForm").addEventListener("submit", handleSignIn);
+  $("companySignupForm").addEventListener("submit", registerCompany);
+  $("employeeSignupForm").addEventListener("submit", registerEmployee);
+  $("showCompanySignup").addEventListener("click", () => showAuthScreen("", "company"));
+  $("showEmployeeSignup").addEventListener("click", () => showAuthScreen("", "employee"));
+  document.querySelectorAll(".backToSignIn").forEach((button) => {
+    button.addEventListener("click", () => showAuthScreen());
   });
-
+  $("signOutBtn").addEventListener("click", handleSignOut);
   $("transactionForm").addEventListener("submit", addTransaction);
+  $("cancelEditBtn").addEventListener("click", resetTransactionForm);
+  $("txList").addEventListener("click", onTransactionAction);
+  $("txList").addEventListener("click", requestTransactionDeletion);
+  $("approvalList").addEventListener("click", decideEditRequest);
+  $("createInviteBtn").addEventListener("click", createInviteCode);
+  $("copyInviteBtn").addEventListener("click", copyInviteCode);
+  $("inviteList").addEventListener("click", revokeInviteCode);
   $("undoBtn").addEventListener("click", undoLast);
   $("clearBtn").addEventListener("click", clearAll);
   $("exportBtn").addEventListener("click", exportCSV);
@@ -544,7 +1064,7 @@ function init() {
   document.querySelectorAll(".tab-button").forEach((button) => {
     button.addEventListener("click", () => switchTab(button.dataset.tab));
   });
-  showLockScreen();
+  restoreSession();
 }
 
 init();
