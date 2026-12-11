@@ -50,10 +50,13 @@ const translations = {
     saveChangesButton: "Save changes", submitEditRequestButton: "Submit edit request", cancelEditButton: "Cancel edit",
     approveButton: "Approve", rejectButton: "Reject", noPendingRequests: "No requests are waiting for approval.",
     enteredBy: "Entered by", requestedBy: "Requested by",
-    transactionsTitle: "Transactions", spendingTitle: "Spending by Category (expenses only, filtered by month)",
-    chartNote: "This chart and table show expenses for the selected month. “All” includes every month.",
-    tableHeaderCategory: "Category", tableHeaderAmount: "Amount", tableHeaderPercent: "% of expenses",
-    noData: "No expense data for this period.", noDate: "no date",
+    transactionsTitle: "Transactions", incomeInsightTitle: "Income by Category",
+    incomeChartNote: "Income totals by category for the selected month. “All” includes every month.",
+    spendingTitle: "Expenses by Category",
+    chartNote: "Expense totals by category for the selected month. “All” includes every month.",
+    incomeTableHeaderCategory: "Category", incomeTableHeaderAmount: "Amount", incomeTableHeaderPercent: "% of income",
+    expenseTableHeaderCategory: "Category", expenseTableHeaderAmount: "Amount", expenseTableHeaderPercent: "% of expenses",
+    noIncomeData: "No income data for this period.", noExpenseData: "No expense data for this period.", noDate: "no date",
     alertEnterAmount: "Please enter an amount.", alertValidPositive: "Please enter a valid positive number.",
     alertNoUndo: "No transactions to undo.", alertConfirmClear: "Are you sure you want to delete ALL transactions?",
     alertNoDataExport: "No data to export.", lastUndonePrefix: "Last transaction undone:",
@@ -82,10 +85,13 @@ const translations = {
     saveChangesButton: "Enregistrer", submitEditRequestButton: "Envoyer la demande", cancelEditButton: "Annuler",
     approveButton: "Accepter", rejectButton: "Refuser", noPendingRequests: "Aucune demande en attente.",
     enteredBy: "Saisi par", requestedBy: "Demandé par",
-    transactionsTitle: "Opérations", spendingTitle: "Dépenses par catégorie (dépenses uniquement, filtrées par mois)",
-    chartNote: "Ce graphique et ce tableau montrent les dépenses du mois sélectionné. « Tous » inclut tous les mois.",
-    tableHeaderCategory: "Catégorie", tableHeaderAmount: "Montant", tableHeaderPercent: "% des dépenses",
-    noData: "Aucune dépense pour cette période.", noDate: "sans date",
+    transactionsTitle: "Opérations", incomeInsightTitle: "Revenus par catégorie",
+    incomeChartNote: "Total des revenus par catégorie pour le mois sélectionné. « Tous » inclut tous les mois.",
+    spendingTitle: "Dépenses par catégorie",
+    chartNote: "Total des dépenses par catégorie pour le mois sélectionné. « Tous » inclut tous les mois.",
+    incomeTableHeaderCategory: "Catégorie", incomeTableHeaderAmount: "Montant", incomeTableHeaderPercent: "% des revenus",
+    expenseTableHeaderCategory: "Catégorie", expenseTableHeaderAmount: "Montant", expenseTableHeaderPercent: "% des dépenses",
+    noIncomeData: "Aucun revenu pour cette période.", noExpenseData: "Aucune dépense pour cette période.", noDate: "sans date",
     alertEnterAmount: "Veuillez saisir un montant.", alertValidPositive: "Veuillez saisir un nombre positif valide.",
     alertNoUndo: "Aucune opération à annuler.", alertConfirmClear: "Voulez-vous supprimer TOUTES les opérations ?",
     alertNoDataExport: "Aucune donnée à exporter.", lastUndonePrefix: "Dernière opération annulée :",
@@ -99,7 +105,7 @@ const translations = {
 let transactions = [];
 let currency = "USD";
 let currentLang = "en";
-let categoryChart = null;
+const categoryCharts = { income: null, expense: null };
 let appInitialized = false;
 let firebaseApp = null;
 let firebaseAuth = null;
@@ -319,7 +325,7 @@ function passesMonthFilter(tx) {
 }
 
 function applyTranslations() {
-  const ids = ["heroBadge","heroSub","heroFeat1Title","heroFeat1Text","heroFeat2Title","heroFeat2Text","heroFeat3Title","heroFeat3Text","heroFeat4Title","heroFeat4Text","heroCtaPrimary","heroCtaSecondary","currencyLabel","monthLabel","languageLabel","totalIncomeLabel","totalExpenseLabel","balanceLabel","typeLabel","amountLabel","categoryLabel","noteLabel","dateLabel","transactionsTitle","spendingTitle","chartNote","tableHeaderCategory","tableHeaderAmount","tableHeaderPercent"];
+  const ids = ["heroBadge","heroSub","heroFeat1Title","heroFeat1Text","heroFeat2Title","heroFeat2Text","heroFeat3Title","heroFeat3Text","heroFeat4Title","heroFeat4Text","heroCtaPrimary","heroCtaSecondary","currencyLabel","monthLabel","languageLabel","totalIncomeLabel","totalExpenseLabel","balanceLabel","typeLabel","amountLabel","categoryLabel","noteLabel","dateLabel","transactionsTitle","incomeInsightTitle","incomeChartNote","incomeTableHeaderCategory","incomeTableHeaderAmount","incomeTableHeaderPercent","spendingTitle","chartNote","expenseTableHeaderCategory","expenseTableHeaderAmount","expenseTableHeaderPercent"];
   ids.forEach((id) => { if ($(id)) $(id).textContent = t(id); });
   $("addBtn").textContent = editingTransactionId
     ? t(editingAsRequest ? "submitEditRequestButton" : "saveChangesButton")
@@ -340,22 +346,25 @@ function applyTranslations() {
   [...$("category").options].forEach((option) => { option.textContent = t(categoryKeys[option.value]); });
 }
 
-function expenseTotals(list) {
+function categoryTotalsByType(list, type) {
   return list.reduce((totals, tx) => {
-    if (tx.type === "expense") totals[tx.category || "Uncategorized"] = (totals[tx.category || "Uncategorized"] || 0) + Math.abs(tx.amount);
+    if (tx.type === type) {
+      const category = tx.category || "Uncategorized";
+      totals[category] = (totals[category] || 0) + Math.abs(tx.amount);
+    }
     return totals;
   }, {});
 }
 
-function renderCategoryTotals(totals) {
-  const body = $("categoryTotalsBody");
+function renderCategoryTotals(totals, type) {
+  const body = $(type === "income" ? "incomeCategoryTotalsBody" : "expenseCategoryTotalsBody");
   body.innerHTML = "";
   const entries = Object.entries(totals).filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
   if (!entries.length) {
     const row = document.createElement("tr");
     const cell = document.createElement("td");
     cell.colSpan = 3;
-    cell.textContent = t("noData");
+    cell.textContent = t(type === "income" ? "noIncomeData" : "noExpenseData");
     cell.style.color = "#64748b";
     row.appendChild(cell);
     body.appendChild(row);
@@ -372,33 +381,36 @@ function renderCategoryTotals(totals) {
   });
 }
 
-function updateChart(expenses) {
-  const totals = expenseTotals(expenses);
+function updateCategoryChart(type, list) {
+  const totals = categoryTotalsByType(list, type);
   const labels = Object.keys(totals).filter((key) => totals[key] > 0);
   const data = labels.map((key) => totals[key]);
-  const ctx = $("categoryChart").getContext("2d");
+  const canvas = $(`${type}CategoryChart`);
+  const ctx = canvas.getContext("2d");
+  let chart = categoryCharts[type];
 
   if (!labels.length) {
-    if (categoryChart) { categoryChart.destroy(); categoryChart = null; }
+    if (chart) { chart.destroy(); categoryCharts[type] = null; }
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    renderCategoryTotals({});
+    renderCategoryTotals({}, type);
     return;
   }
 
   const colors = ["#22c55e","#3b82f6","#f97316","#e11d48","#a855f7","#14b8a6","#facc15","#4b5563","#ec4899","#10b981"];
-  if (categoryChart) {
-    categoryChart.data.labels = labels;
-    categoryChart.data.datasets[0].data = data;
-    categoryChart.data.datasets[0].backgroundColor = labels.map((_, i) => colors[i % colors.length]);
-    categoryChart.update();
+  if (chart) {
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = data;
+    chart.data.datasets[0].backgroundColor = labels.map((_, i) => colors[i % colors.length]);
+    chart.update();
   } else {
-    categoryChart = new Chart(ctx, {
+    chart = new Chart(ctx, {
       type: "pie",
       data: { labels, datasets: [{ data, backgroundColor: labels.map((_, i) => colors[i % colors.length]) }] },
-      options: { plugins: {       legend: { position: "bottom", labels: { color: "#475569", font: { size: 11 } } } } }
+      options: { plugins: { legend: { position: "bottom", labels: { color: "#475569", font: { size: 13 } } } } }
     });
+    categoryCharts[type] = chart;
   }
-  renderCategoryTotals(totals);
+  renderCategoryTotals(totals, type);
 }
 
 function render() {
@@ -444,7 +456,8 @@ function render() {
   $("entryAuthor").textContent = `${t("recordingAs")}: ${actorLabel(currentDisplayName, currentUser?.email, currentUser?.uid)}`;
   $("undoBtn").hidden = userRole !== "manager";
   $("clearBtn").hidden = userRole !== "manager";
-  updateChart(filtered.filter((tx) => tx.type === "expense"));
+  updateCategoryChart("income", filtered);
+  updateCategoryChart("expense", filtered);
   if (userRole === "manager") renderApprovalRequests(editRequests);
 }
 
@@ -1154,8 +1167,8 @@ function switchTab(tabName) {
   document.querySelectorAll(".tab-panel").forEach((panel) => {
     panel.classList.toggle("active", panel.dataset.panel === tabName);
   });
-  if (tabName === "insights" && categoryChart) {
-    setTimeout(() => categoryChart.resize(), 0);
+  if (tabName === "insights") {
+    setTimeout(() => Object.values(categoryCharts).forEach((chart) => chart?.resize()), 0);
   }
 }
 

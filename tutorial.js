@@ -35,7 +35,7 @@ const tutorialTranslations = {
     reviewSteps: [
       "Overview: View total income, total expenses, and balance.",
       "Transactions: Read or export entries. Managers can also undo or clear them.",
-      "Insights: Review expense totals and the category chart.",
+      "Insights: Review income and expense totals by category, for the selected month or all months.",
       "Month: Filter the records for one month or All months."
     ],
     exportTitle: "Export and back up data",
@@ -101,7 +101,7 @@ const tutorialTranslations = {
     reviewSteps: [
       "Vue globale : revenus totaux, dépenses totales et solde.",
       "Opérations : consulter et exporter. Le manager peut aussi annuler ou effacer.",
-      "Analyses : dépenses par catégorie et graphique.",
+      "Analyses : revenus et dépenses par catégorie, pour le mois sélectionné ou tous les mois.",
       "Mois : filtrer un mois ou Tous les mois."
     ],
     exportTitle: "Exporter et sauvegarder",

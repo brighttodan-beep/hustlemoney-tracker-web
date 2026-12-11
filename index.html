@@ -169,17 +169,30 @@
         </section>
 
         <section class="tab-panel" id="insightsPanel" data-panel="insights">
-          <section class="card">
-            <h3 class="list-section-title" id="spendingTitle">Spending by Category (expenses only, filtered by month)</h3>
-            <div class="chart-container"><canvas id="categoryChart"></canvas></div>
-            <p class="chart-note" id="chartNote">This chart and table show expenses for the selected month. “All” includes every month.</p>
-            <div class="category-totals">
-              <table class="category-totals-table">
-                <thead><tr><th id="tableHeaderCategory">Category</th><th class="amount" id="tableHeaderAmount">Amount</th><th class="percent" id="tableHeaderPercent">% of expenses</th></tr></thead>
-                <tbody id="categoryTotalsBody"></tbody>
-              </table>
-            </div>
-          </section>
+          <div class="insights-grid">
+            <section class="card insight-card">
+              <h3 class="list-section-title" id="incomeInsightTitle">Income by Category</h3>
+              <div class="chart-container"><canvas id="incomeCategoryChart"></canvas></div>
+              <p class="chart-note" id="incomeChartNote">Income totals by category for the selected month. “All” includes every month.</p>
+              <div class="category-totals">
+                <table class="category-totals-table">
+                  <thead><tr><th id="incomeTableHeaderCategory">Category</th><th class="amount" id="incomeTableHeaderAmount">Amount</th><th class="percent" id="incomeTableHeaderPercent">% of income</th></tr></thead>
+                  <tbody id="incomeCategoryTotalsBody"></tbody>
+                </table>
+              </div>
+            </section>
+            <section class="card insight-card">
+              <h3 class="list-section-title" id="spendingTitle">Expenses by Category</h3>
+              <div class="chart-container"><canvas id="expenseCategoryChart"></canvas></div>
+              <p class="chart-note" id="chartNote">Expense totals by category for the selected month. “All” includes every month.</p>
+              <div class="category-totals">
+                <table class="category-totals-table">
+                  <thead><tr><th id="expenseTableHeaderCategory">Category</th><th class="amount" id="expenseTableHeaderAmount">Amount</th><th class="percent" id="expenseTableHeaderPercent">% of expenses</th></tr></thead>
+                  <tbody id="expenseCategoryTotalsBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
         </section>
 
         <section class="tab-panel manager-only" id="managerPanel" data-panel="manager" hidden>

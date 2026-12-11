@@ -8,6 +8,7 @@ A browser-based multi-company income and expense tracker with Firebase synchroni
 - **Employee:** Ask the company's manager for an invite code in the format `AB-123-4`, then choose **Join as employee** and register with a personal email, full name, and password.
 - **Employee permissions:** Add transactions, view shared records, and submit edit/delete requests. Employees cannot directly update or delete saved transactions.
 - **Manager permissions:** Edit transactions, approve or reject employee requests, undo or clear records, and create or revoke employee invite codes.
+- **Insights:** Compare income and expenses by category, filtered to a selected month or all months.
 
 Roles and access are enforced by Firestore Security Rules, not only by the interface. An invite code is a secret: anyone who has it can join that company as an employee. The employee's registered name and email are shown with their transactions and edit requests so managers can identify who entered or requested a change.
 

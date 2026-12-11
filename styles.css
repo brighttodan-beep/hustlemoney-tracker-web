@@ -99,6 +99,8 @@ input:focus, select:focus, .row-filters select:focus { outline: none; border-col
 .category-totals-table th { font-size: .9rem; color: #64748b; font-weight: 600; }
 .category-totals-table td.amount, .category-totals-table td.percent { text-align: right; white-space: nowrap; }
 .category-totals-table td.percent { color: #64748b; }
+.insights-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.insight-card { min-width: 0; margin-bottom: 0; }
 .footer { text-align: center; font-size: .85rem; color: #6b7280; margin-top: 20px; padding-bottom: 8px; }
 
 .lock-screen { position: fixed; inset: 0; background: rgba(248,250,252,.96); display: flex; align-items: center; justify-content: center; z-index: 50; overflow-y: auto; padding: 16px 0; }
@@ -154,6 +156,7 @@ input:focus, select:focus, .row-filters select:focus { outline: none; border-col
   .title { text-align: left; }
   .row-filters { justify-content: flex-start; }
   .summary-item { text-align: left; }
+  .insights-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 600px) {
@@ -219,6 +222,7 @@ input:focus, select:focus, .row-filters select:focus { outline: none; border-col
   .tx-actions { width: 100%; justify-content: flex-start; }
   .tx-actions .tx-value { margin-right: auto; }
   .chart-container { height: 260px; }
+  .insights-grid { gap: 10px; }
   .category-totals { overflow-x: auto; }
   .category-totals-table { min-width: 300px; }
   .approval-request .btn-row { width: 100%; }
