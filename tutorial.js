@@ -7,7 +7,8 @@ const tutorialTranslations = {
     gettingStartedTitle: "Getting started",
     gettingStartedSteps: [
       "Managers register their company and manager account from the sign-in screen.",
-      "Employees choose Join as employee and register with the invite code shared by their manager.",
+      "Employees choose Join as employee and register with the invite code (for example, AB-123-4) shared by their manager.",
+      "Employees enter their full name; it is shown with the transactions they submit.",
       "After registering, sign in with your email and password.",
       "Select your business currency from the filter row.",
       "Choose English or Français under Language.",
@@ -51,7 +52,8 @@ const tutorialTranslations = {
       "Use Request edit or Request delete to ask the manager for a change.",
       "Managers open the Manager tab to approve or reject pending requests.",
       "Managers can edit entries directly, generate employee invite codes, and revoke unused codes.",
-      "Anyone with an active invite code can join that company. Share codes only with intended employees."
+      "Anyone with an active invite code can join that company. Share codes only with intended employees.",
+      "Each transaction and change request shows the employee name and email to help identify who submitted it."
     ],
     safetyTitle: "Accounts and data safety",
     safetySteps: [
@@ -71,7 +73,8 @@ const tutorialTranslations = {
     gettingStartedTitle: "Premiers pas",
     gettingStartedSteps: [
       "Les managers inscrivent leur entreprise et leur compte depuis l'écran de connexion.",
-      "Les employés choisissent Rejoindre comme employé et s'inscrivent avec le code transmis par le manager.",
+      "Les employés choisissent Rejoindre comme employé et s'inscrivent avec le code (par exemple AB-123-4) transmis par le manager.",
+      "Les employés saisissent leur nom complet, affiché avec les opérations envoyées.",
       "Après l'inscription, connectez-vous avec votre adresse e-mail et votre mot de passe.",
       "Sélectionnez la devise de votre entreprise.",
       "Choisissez English ou Français dans la langue.",
@@ -115,7 +118,8 @@ const tutorialTranslations = {
       "Utilisez Demander une modification ou Demander la suppression.",
       "Le manager ouvre l'onglet Manager pour accepter ou refuser les demandes.",
       "Le manager peut modifier les opérations, générer des codes d'invitation et révoquer les codes inutilisés.",
-      "Toute personne ayant un code actif peut rejoindre l'entreprise. Partagez les codes uniquement avec les employés concernés."
+      "Toute personne ayant un code actif peut rejoindre l'entreprise. Partagez les codes uniquement avec les employés concernés.",
+      "Chaque opération et demande affiche le nom et l'adresse e-mail de l'employé qui l'a envoyée."
     ],
     safetyTitle: "Comptes et sécurité des données",
     safetySteps: [

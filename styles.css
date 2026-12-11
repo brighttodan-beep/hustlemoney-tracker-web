@@ -87,7 +87,7 @@ input:focus, select:focus, .row-filters select:focus { outline: none; border-col
 .tx-left { max-width: 70%; }
 .tx-type { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: #64748b; }
 .tx-label { font-size: .85rem; font-weight: 500; }
-.tx-meta { font-size: .75rem; color: #64748b; }
+.tx-meta { font-size: .75rem; color: #64748b; overflow-wrap: anywhere; }
 .tx-amount-income { color: #15803d; font-weight: 600; }
 .tx-amount-expense { color: #dc2626; font-weight: 600; }
 

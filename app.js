@@ -18,7 +18,8 @@ import {
   writeBatch,
   getDocs,
   deleteDoc,
-  updateDoc
+  updateDoc,
+  runTransaction
 } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -43,10 +44,12 @@ const translations = {
     addTransactionButton: "Add Transaction", undoLastButton: "Undo Last", exportCsvButton: "Export CSV", clearAllButton: "Clear All",
     signOutButton: "Sign out", managerTab: "Manager", inviteTitle: "Invite employees",
     generateInviteButton: "Generate invite code", copyInviteButton: "Copy",
+    recordingAs: "Recording as",
     approvalsTitle: "Edit requests awaiting approval",
     editEntryButton: "Edit", requestEditButton: "Request edit", requestDeleteButton: "Request delete",
     saveChangesButton: "Save changes", submitEditRequestButton: "Submit edit request", cancelEditButton: "Cancel edit",
     approveButton: "Approve", rejectButton: "Reject", noPendingRequests: "No requests are waiting for approval.",
+    enteredBy: "Entered by", requestedBy: "Requested by",
     transactionsTitle: "Transactions", spendingTitle: "Spending by Category (expenses only, filtered by month)",
     chartNote: "This chart and table show expenses for the selected month. “All” includes every month.",
     tableHeaderCategory: "Category", tableHeaderAmount: "Amount", tableHeaderPercent: "% of expenses",
@@ -73,10 +76,12 @@ const translations = {
     addTransactionButton: "Ajouter l'opération", undoLastButton: "Annuler la dernière", exportCsvButton: "Exporter CSV", clearAllButton: "Tout effacer",
     signOutButton: "Déconnexion", managerTab: "Manager", inviteTitle: "Inviter des employés",
     generateInviteButton: "Générer un code d'invitation", copyInviteButton: "Copier",
+    recordingAs: "Enregistré par",
     approvalsTitle: "Demandes de modification à approuver",
     editEntryButton: "Modifier", requestEditButton: "Demander modification", requestDeleteButton: "Demander suppression",
     saveChangesButton: "Enregistrer", submitEditRequestButton: "Envoyer la demande", cancelEditButton: "Annuler",
     approveButton: "Accepter", rejectButton: "Refuser", noPendingRequests: "Aucune demande en attente.",
+    enteredBy: "Saisi par", requestedBy: "Demandé par",
     transactionsTitle: "Opérations", spendingTitle: "Dépenses par catégorie (dépenses uniquement, filtrées par mois)",
     chartNote: "Ce graphique et ce tableau montrent les dépenses du mois sélectionné. « Tous » inclut tous les mois.",
     tableHeaderCategory: "Catégorie", tableHeaderAmount: "Montant", tableHeaderPercent: "% des dépenses",
@@ -102,6 +107,7 @@ let firebaseDb = null;
 let syncStarted = false;
 let currentUser = null;
 let userRole = null;
+let currentDisplayName = "";
 let businessId = null;
 let editingTransactionId = null;
 let editingAsRequest = false;
@@ -143,7 +149,10 @@ function normalizeTransactions(list) {
     createdAt: tx.createdAt || "",
     updatedAt: tx.updatedAt || "",
     createdBy: tx.createdBy || "",
-    updatedBy: tx.updatedBy || ""
+    createdByName: tx.createdByName || "",
+    createdByEmail: tx.createdByEmail || "",
+    updatedBy: tx.updatedBy || "",
+    updatedByName: tx.updatedByName || ""
   }));
 }
 
@@ -194,6 +203,39 @@ function inviteCodesCollection(tenantId = businessId) {
 
 function inviteCodeDocument(codeHash, tenantId = businessId) {
   return doc(inviteCodesCollection(tenantId), codeHash);
+}
+
+function inviteCodeIndexDocument(codeHash) {
+  return doc(firebaseDb, "hustlemoneyJoinCodes", codeHash);
+}
+
+function generateReadableInviteCode() {
+  function randomCharacters(alphabet, length) {
+    const characters = [];
+    const cutoff = 256 - (256 % alphabet.length);
+    while (characters.length < length) {
+      const bytes = crypto.getRandomValues(new Uint8Array(length));
+      bytes.forEach((byte) => {
+        if (byte < cutoff && characters.length < length) {
+          characters.push(alphabet[byte % alphabet.length]);
+        }
+      });
+    }
+    return characters.join("");
+  }
+
+  const letters = randomCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 2);
+  const digits = randomCharacters("0123456789", 4);
+  return `${letters}-${digits.slice(0, 3)}-${digits.slice(3)}`;
+}
+
+function isValidEmployeeName(name) {
+  return typeof name === "string" && name.trim().length >= 2 && name.trim().length <= 80;
+}
+
+function actorLabel(name, email, uid) {
+  if (name && email && name.toLowerCase() !== email.toLowerCase()) return `${name} (${email})`;
+  return name || email || uid || "Unknown";
 }
 
 function loadData() {
@@ -373,7 +415,10 @@ function render() {
     row.innerHTML = `<div class="tx-left"><div class="tx-type"></div><div class="tx-label"></div><div class="tx-meta"></div></div><div class="tx-actions"><strong class="tx-value"></strong><button type="button" class="secondary small tx-action"></button><button type="button" class="danger small tx-delete-request" hidden>Request delete</button></div>`;
     row.querySelector(".tx-type").textContent = tx.type === "income" ? "INCOME" : "EXPENSE";
     row.querySelector(".tx-label").textContent = `${tx.category || "Uncategorized"}${tx.label ? " – " + tx.label : ""}`;
-    row.querySelector(".tx-meta").textContent = `${tx.date || t("noDate")}${tx.time ? " · " + tx.time : ""}`;
+    const enteredBy = actorLabel(tx.createdByName, tx.createdByEmail, tx.createdBy);
+    row.querySelector(".tx-meta").textContent =
+      `${tx.date || t("noDate")}${tx.time ? " · " + tx.time : ""} · ${t("enteredBy")} ${enteredBy}` +
+      (tx.updatedByName ? ` · Edited by ${tx.updatedByName}` : "");
     const amount = row.querySelector(".tx-value");
     amount.className = tx.type === "income" ? "tx-amount-income" : "tx-amount-expense";
     amount.textContent = `${tx.type === "income" ? "+" : "-"} ${currencySymbol()} ${formatNumber(tx.amount)}`;
@@ -396,6 +441,7 @@ function render() {
   $("totalIncome").textContent = `${currencySymbol()} ${formatNumber(income)}`;
   $("totalExpense").textContent = `${currencySymbol()} ${formatNumber(expense)}`;
   $("balance").textContent = `${currencySymbol()} ${formatNumber(income - expense)}`;
+  $("entryAuthor").textContent = `${t("recordingAs")}: ${actorLabel(currentDisplayName, currentUser?.email, currentUser?.uid)}`;
   $("undoBtn").hidden = userRole !== "manager";
   $("clearBtn").hidden = userRole !== "manager";
   updateChart(filtered.filter((tx) => tx.type === "expense"));
@@ -417,9 +463,14 @@ async function addTransaction(event) {
     time: nowTime(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    createdBy: firebaseAuth?.currentUser?.uid || ""
+    createdBy: firebaseAuth?.currentUser?.uid || "",
+    createdByName: currentDisplayName,
+    createdByEmail: currentUser?.email || ""
   };
 
+  let editRequestSent = false;
+  const submitButton = $("addBtn");
+  submitButton.disabled = true;
   try {
     if (editingTransactionId) {
       if (userRole === "manager" && !editingAsRequest) {
@@ -430,7 +481,8 @@ async function addTransaction(event) {
           category: entry.category,
           date: entry.date,
           updatedAt: entry.updatedAt,
-          updatedBy: currentUser.uid
+          updatedBy: currentUser.uid,
+          updatedByName: currentDisplayName
         });
       } else {
         await setDoc(doc(requestsCollection(), createTransactionId()), {
@@ -438,22 +490,28 @@ async function addTransaction(event) {
           proposed: { type: entry.type, amount: entry.amount, category: entry.category, label: entry.label, date: entry.date },
           requestedBy: currentUser.uid,
           requestedByEmail: currentUser.email || "",
+          requestedByName: currentDisplayName,
           status: "pending",
           createdAt: new Date().toISOString()
         });
-        $("employeeMessage").textContent = "";
-        alert("Your edit request was sent to the manager.");
+        editRequestSent = true;
       }
     } else {
       entry.id = createTransactionId();
       entry.createdBy = currentUser.uid;
       await saveCloudTransaction(entry);
     }
-    resetTransactionForm();
   } catch (error) {
     console.error("Could not save transaction:", error);
-    alert("Could not save this transaction. Check your connection and try again.");
+    alert(error.code === "permission-denied"
+      ? "The request was not accepted. Ask the manager to check the app's Firestore rules."
+      : "Could not save this transaction. Check your connection and try again.");
+    return;
+  } finally {
+    submitButton.disabled = false;
   }
+  resetTransactionForm();
+  if (editRequestSent) alert("Your edit request was sent to the manager and is awaiting approval.");
 }
 
 function resetTransactionForm() {
@@ -501,6 +559,7 @@ async function requestTransactionDeletion(event) {
       operation: "delete",
       requestedBy: currentUser.uid,
       requestedByEmail: currentUser.email || "",
+      requestedByName: currentDisplayName,
       status: "pending",
       createdAt: new Date().toISOString()
     });
@@ -536,7 +595,8 @@ function renderApprovalRequests(requests) {
     const proposedEntry = request.operation === "delete"
       ? "Delete this entry"
       : `${request.proposed?.type} ${currencySymbol()} ${formatNumber(request.proposed?.amount)} · ${request.proposed?.category} · ${request.proposed?.date}${request.proposed?.label ? ` · ${request.proposed.label}` : ""}`;
-    summary.textContent = `${request.requestedByEmail || request.requestedBy} — Current: ${currentEntry}. Requested: ${proposedEntry}.`;
+    const enteredBy = tx ? actorLabel(tx.createdByName, tx.createdByEmail, tx.createdBy) : "Unknown";
+    summary.textContent = `${t("requestedBy")} ${actorLabel(request.requestedByName, request.requestedByEmail, request.requestedBy)} — Entry recorded by ${enteredBy}. Current: ${currentEntry}. Requested: ${proposedEntry}.`;
     const controls = document.createElement("div");
     controls.className = "btn-row compact";
     ["approve", "reject"].forEach((decision) => {
@@ -574,7 +634,8 @@ async function decideEditRequest(event) {
         batch.update(transactionRef, {
           ...request.proposed,
           updatedAt: new Date().toISOString(),
-          updatedBy: currentUser.uid
+          updatedBy: currentUser.uid,
+          updatedByName: currentDisplayName
         });
       }
     }
@@ -592,17 +653,42 @@ async function decideEditRequest(event) {
 
 async function createInviteCode() {
   if (userRole !== "manager") return;
-  const code = `${businessId}.${crypto.randomUUID()}`;
-  const codeHash = await hashInviteCode(code);
   try {
-    await setDoc(inviteCodeDocument(codeHash), {
-      active: true,
-      createdBy: currentUser.uid,
-      createdAt: new Date().toISOString()
-    });
-    $("inviteCodeValue").value = code;
-    $("inviteOutput").hidden = false;
-    $("inviteMessage").textContent = "Copy and share this code privately. It will not be shown again.";
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const code = generateReadableInviteCode();
+      const codeHash = await hashInviteCode(code);
+      const indexRef = inviteCodeIndexDocument(codeHash);
+      const companyRef = inviteCodeDocument(codeHash);
+      try {
+        await runTransaction(firebaseDb, async (transaction) => {
+          const indexSnapshot = await transaction.get(indexRef);
+          const companySnapshot = await transaction.get(companyRef);
+          if (indexSnapshot.exists() || companySnapshot.exists()) {
+            throw Object.assign(new Error("Invite code collision"), { code: "invite/code-collision" });
+          }
+          const createdAt = new Date().toISOString();
+          transaction.set(indexRef, {
+            businessId,
+            active: true,
+            createdBy: currentUser.uid,
+            createdAt
+          });
+          transaction.set(companyRef, {
+            active: true,
+            createdBy: currentUser.uid,
+            createdAt,
+            codeFormat: "readable"
+          });
+        });
+        $("inviteCodeValue").value = code;
+        $("inviteOutput").hidden = false;
+        $("inviteMessage").textContent = "Copy and share this code privately. It will not be shown again.";
+        return;
+      } catch (error) {
+        if (error.code !== "invite/code-collision") throw error;
+      }
+    }
+    throw new Error("Could not allocate a unique invite code.");
   } catch (error) {
     console.error("Could not create company invite:", error);
     $("inviteMessage").textContent = "Could not create an invite code. Check your connection and try again.";
@@ -629,6 +715,7 @@ function renderInviteCodes(invites) {
       button.className = "danger small";
       button.textContent = "Revoke";
       button.dataset.inviteHash = invite.id;
+      button.dataset.codeFormat = invite.codeFormat || "legacy";
       item.appendChild(button);
     }
     list.appendChild(item);
@@ -640,10 +727,19 @@ async function revokeInviteCode(event) {
   if (!button || userRole !== "manager") return;
   if (!confirm("Revoke this invite code? Employees who have not joined with it will no longer be able to use it.")) return;
   try {
-    await updateDoc(inviteCodeDocument(button.dataset.inviteHash), {
+    const revokedAt = new Date().toISOString();
+    const batch = writeBatch(firebaseDb);
+    batch.update(inviteCodeDocument(button.dataset.inviteHash), {
       active: false,
-      revokedAt: new Date().toISOString()
+      revokedAt
     });
+    if (button.dataset.codeFormat === "readable") {
+      batch.update(inviteCodeIndexDocument(button.dataset.inviteHash), {
+        active: false,
+        revokedAt
+      });
+    }
+    await batch.commit();
   } catch (error) {
     console.error("Could not revoke company invite:", error);
     alert("Could not revoke this invite. Refresh and try again.");
@@ -696,10 +792,10 @@ async function clearAll() {
 
 function exportCSV() {
   if (!transactions.length) { alert(t("alertNoDataExport")); return; }
-  const header = ["type", "amount", "category", "label", "date", "time", "currency", "createdBy", "updatedBy", "updatedAt"];
+  const header = ["type", "amount", "category", "label", "date", "time", "currency", "createdBy", "createdByName", "createdByEmail", "updatedBy", "updatedByName", "updatedAt"];
   const rows = transactions.map((tx) => [
     tx.type, tx.amount, tx.category || "", tx.label || "", tx.date || "", tx.time || "",
-    currency, tx.createdBy || "", tx.updatedBy || "", tx.updatedAt || ""
+    currency, tx.createdBy || "", tx.createdByName || "", tx.createdByEmail || "", tx.updatedBy || "", tx.updatedByName || "", tx.updatedAt || ""
   ]);
   const csv = [header, ...rows].map((row) =>
     row.map((field) => `"${String(field).replace(/"/g, '""')}"`).join(",")
@@ -727,6 +823,7 @@ function setRegistrationView(view = "login") {
   $("registrationChoices").hidden = !isLogin;
   $("companySignupForm").hidden = view !== "company";
   $("employeeSignupForm").hidden = view !== "employee";
+  $("employeeNameSetupForm").hidden = view !== "name";
 }
 
 function showAuthScreen(message = "", view = "login") {
@@ -778,9 +875,16 @@ async function openUserSession(user) {
   }
 
   userRole = member.role;
+  if (userRole === "employee" && !isValidEmployeeName(profile.displayName)) {
+    showAuthScreen("Enter your full name so managers can identify your entries and requests.", "name");
+    return false;
+  }
+  currentDisplayName = isValidEmployeeName(profile.displayName)
+    ? profile.displayName.trim()
+    : (user.displayName || user.email || "Manager").slice(0, 80);
   const companySnapshot = await getDoc(businessDocument(businessId));
   const companyName = companySnapshot.data()?.name || "HustleMoney legacy company";
-  $("sessionIdentity").textContent = `${member.email || user.email} · ${userRole} · ${companyName}`;
+  $("sessionIdentity").textContent = `${currentDisplayName} · ${member.email || user.email} · ${userRole} · ${companyName}`;
   $("authPassword").value = "";
   $("companyManagerPassword").value = "";
   $("employeeSignupPassword").value = "";
@@ -920,12 +1024,18 @@ async function registerEmployee(event) {
   let createdUser = null;
   let membershipCreated = false;
   try {
-    const inviteCode = $("employeeInviteCode").value.trim();
-    const separator = inviteCode.indexOf(".");
-    if (separator <= 0 || separator === inviteCode.length - 1) {
+    const enteredCode = $("employeeInviteCode").value.trim();
+    const isReadableCode = /^[A-Z]{2}-\d{3}-\d$/i.test(enteredCode);
+    const separator = enteredCode.indexOf(".");
+    if (!isReadableCode && (separator <= 0 || separator === enteredCode.length - 1)) {
       throw Object.assign(new Error("Invalid invite code"), { code: "invite/invalid" });
     }
-    const tenantId = inviteCode.slice(0, separator);
+    const employeeName = $("employeeDisplayName").value.trim();
+    if (!isValidEmployeeName(employeeName)) {
+      throw Object.assign(new Error("A valid employee name is required"), { code: "employee/name-required" });
+    }
+    const inviteCode = isReadableCode ? enteredCode.toUpperCase() : enteredCode;
+    let tenantId = isReadableCode ? "" : inviteCode.slice(0, separator);
     await initFirebase();
     const credentials = await createUserWithEmailAndPassword(
       firebaseAuth,
@@ -934,8 +1044,15 @@ async function registerEmployee(event) {
     );
     createdUser = credentials.user;
     const codeHash = await hashInviteCode(inviteCode);
-    const inviteSnapshot = await getDoc(inviteCodeDocument(codeHash, tenantId));
+    const inviteRef = isReadableCode
+      ? inviteCodeIndexDocument(codeHash)
+      : inviteCodeDocument(codeHash, tenantId);
+    const inviteSnapshot = await getDoc(inviteRef);
     if (!inviteSnapshot.exists() || inviteSnapshot.data().active !== true) {
+      throw Object.assign(new Error("Invalid invite code"), { code: "invite/invalid" });
+    }
+    if (isReadableCode) tenantId = inviteSnapshot.data().businessId;
+    if (typeof tenantId !== "string" || !tenantId) {
       throw Object.assign(new Error("Invalid invite code"), { code: "invite/invalid" });
     }
     const email = credentials.user.email || $("employeeSignupEmail").value.trim();
@@ -951,6 +1068,7 @@ async function registerEmployee(event) {
       businessId: tenantId,
       role: "employee",
       email,
+      displayName: employeeName,
       createdAt
     });
     await batch.commit();
@@ -981,12 +1099,40 @@ async function registerEmployee(event) {
     if (!createdUser || !membershipCreated) {
       $("lockMessage").textContent = error.code === "invite/invalid"
         ? "That company invite code is invalid or has been revoked."
+        : error.code === "employee/name-required"
+          ? "Enter your full name (2 to 80 characters)."
         : error.code === "auth/email-already-in-use"
           ? "An account already uses this email. Sign in with that account instead."
           : error.code === "auth/operation-not-allowed"
             ? "Enable Email/Password sign-in in Firebase Authentication."
             : "Could not join the company. Check the invite code and try again.";
     }
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function saveEmployeeName(event) {
+  event.preventDefault();
+  const submit = $("employeeNameSetupSubmit");
+  const displayName = $("employeeNameSetup").value.trim();
+  if (!isValidEmployeeName(displayName)) {
+    $("lockMessage").textContent = "Enter your full name (2 to 80 characters).";
+    return;
+  }
+  if (!currentUser) {
+    showAuthScreen("Please sign in again to complete your employee profile.");
+    return;
+  }
+
+  submit.disabled = true;
+  try {
+    await updateDoc(userProfileDocument(currentUser.uid), { displayName });
+    $("employeeNameSetupForm").reset();
+    await openUserSession(currentUser);
+  } catch (error) {
+    console.error("Could not save employee name:", error);
+    $("lockMessage").textContent = "Could not save your name. Check your connection and try again.";
   } finally {
     submit.disabled = false;
   }
@@ -1030,6 +1176,7 @@ function init() {
   $("authForm").addEventListener("submit", handleSignIn);
   $("companySignupForm").addEventListener("submit", registerCompany);
   $("employeeSignupForm").addEventListener("submit", registerEmployee);
+  $("employeeNameSetupForm").addEventListener("submit", saveEmployeeName);
   $("showCompanySignup").addEventListener("click", () => showAuthScreen("", "company"));
   $("showEmployeeSignup").addEventListener("click", () => showAuthScreen("", "employee"));
   document.querySelectorAll(".backToSignIn").forEach((button) => {

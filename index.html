@@ -41,13 +41,21 @@
       <form id="employeeSignupForm" class="auth-form" hidden>
         <h3>Register as an employee</h3>
         <label for="employeeInviteCode">Company invite code</label>
-        <input id="employeeInviteCode" type="text" autocomplete="off" required />
+        <input id="employeeInviteCode" type="text" placeholder="AB-123-C" autocomplete="off" required />
+        <label for="employeeDisplayName">Your full name</label>
+        <input id="employeeDisplayName" type="text" minlength="2" maxlength="80" autocomplete="name" required />
         <label for="employeeSignupEmail">Your email</label>
         <input id="employeeSignupEmail" type="email" autocomplete="username" required />
         <label for="employeeSignupPassword">Password (at least 6 characters)</label>
         <input id="employeeSignupPassword" type="password" autocomplete="new-password" minlength="6" required />
         <button id="employeeSignupSubmit" type="submit">Join company</button>
         <button type="button" class="secondary small backToSignIn">Back to sign in</button>
+      </form>
+      <form id="employeeNameSetupForm" class="auth-form" hidden>
+        <h3>Complete your employee profile</h3>
+        <label for="employeeNameSetup">Your full name</label>
+        <input id="employeeNameSetup" type="text" minlength="2" maxlength="80" autocomplete="name" required />
+        <button id="employeeNameSetupSubmit" type="submit">Save name</button>
       </form>
       <p id="lockMessage" class="lock-message" role="status"></p>
     </div>
@@ -125,6 +133,7 @@
 
         <section class="tab-panel" id="addPanel" data-panel="add">
           <form id="transactionForm" class="card">
+            <p id="entryAuthor" class="chart-note"></p>
             <div class="form-row"><label id="typeLabel" for="type">Type</label><select id="type"><option value="income">Income</option><option value="expense">Expense</option></select></div>
             <div class="form-row"><label id="amountLabel" for="amount">Amount</label><input id="amount" type="number" step="0.01" min="0.01" placeholder="e.g. 2500" required /></div>
             <div class="form-row"><label id="categoryLabel" for="category">Category</label>

@@ -21,6 +21,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/hustlemoney/$(businessId)/joinCodes/$(codeHash);
     }
 
+    function inviteIndexPath(codeHash) {
+      return /databases/$(database)/documents/hustlemoneyJoinCodes/$(codeHash);
+    }
+
     function isMember(businessId) {
       return signedIn() && exists(memberPath(businessId, request.auth.uid));
     }
@@ -39,7 +43,8 @@ service cloud.firestore {
       return data.keys().hasAll(["type", "amount", "label", "date", "time", "category"])
         && data.keys().hasOnly([
           "id", "type", "amount", "label", "date", "time", "category",
-          "createdAt", "updatedAt", "createdBy", "updatedBy"
+          "createdAt", "updatedAt", "createdBy", "createdByName", "createdByEmail",
+          "updatedBy", "updatedByName"
         ])
         && data.type in ["income", "expense"]
         && data.amount is number
@@ -86,10 +91,22 @@ service cloud.firestore {
             || (
               request.resource.data.role == "employee"
               && request.resource.data.inviteCodeHash is string
-              && exists(invitePath(businessId, request.resource.data.inviteCodeHash))
-              && get(invitePath(businessId, request.resource.data.inviteCodeHash)).data.active == true
+              && (
+                (
+                  exists(inviteIndexPath(request.resource.data.inviteCodeHash))
+                  && get(inviteIndexPath(request.resource.data.inviteCodeHash)).data.active == true
+                  && get(inviteIndexPath(request.resource.data.inviteCodeHash)).data.businessId == businessId
+                )
+                || (
+                  exists(invitePath(businessId, request.resource.data.inviteCodeHash))
+                  && get(invitePath(businessId, request.resource.data.inviteCodeHash)).data.active == true
+                )
+              )
               && getAfter(profilePath(uid)).data.businessId == businessId
               && getAfter(profilePath(uid)).data.role == "employee"
+              && getAfter(profilePath(uid)).data.displayName is string
+              && getAfter(profilePath(uid)).data.displayName.size() >= 2
+              && getAfter(profilePath(uid)).data.displayName.size() <= 80
             )
           );
         allow update, delete: if false;
@@ -99,10 +116,11 @@ service cloud.firestore {
         allow get: if signedIn();
         allow list: if isManager(businessId);
         allow create: if isManager(businessId)
-          && request.resource.data.keys().hasOnly(["active", "createdBy", "createdAt"])
+          && request.resource.data.keys().hasOnly(["active", "createdBy", "createdAt", "codeFormat"])
           && request.resource.data.keys().hasAll(["active", "createdBy", "createdAt"])
           && request.resource.data.active == true
           && request.resource.data.createdBy == request.auth.uid
+          && (!("codeFormat" in request.resource.data.keys()) || request.resource.data.codeFormat == "readable")
           && request.resource.data.createdAt is string;
         allow update: if isManager(businessId)
           && resource.data.active == true
@@ -118,6 +136,14 @@ service cloud.firestore {
           && validTransaction(request.resource.data)
           && request.resource.data.id == transactionId
           && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdByEmail == request.auth.token.email
+          && request.resource.data.createdByName is string
+          && request.resource.data.createdByName.size() >= 2
+          && request.resource.data.createdByName.size() <= 80
+          && (
+            !isEmployee(businessId)
+            || request.resource.data.createdByName == get(profilePath(request.auth.uid)).data.displayName
+          )
           && request.resource.data.createdAt is string
           && request.resource.data.updatedAt is string;
         allow update: if isManager(businessId) && validTransaction(request.resource.data);
@@ -130,6 +156,7 @@ service cloud.firestore {
         allow create: if isEmployee(businessId)
           && request.resource.data.requestedBy == request.auth.uid
           && request.resource.data.requestedByEmail == request.auth.token.email
+          && request.resource.data.requestedByName == get(profilePath(request.auth.uid)).data.displayName
           && request.resource.data.status == "pending"
           && request.resource.data.transactionId is string
           && exists(/databases/$(database)/documents/hustlemoney/$(businessId)/transactions/$(request.resource.data.transactionId))
@@ -139,7 +166,8 @@ service cloud.firestore {
               "operation" in request.resource.data.keys()
               && request.resource.data.operation == "delete"
               && request.resource.data.keys().hasOnly([
-                "transactionId", "operation", "requestedBy", "requestedByEmail", "status", "createdAt"
+                "transactionId", "operation", "requestedBy", "requestedByEmail", "requestedByName",
+                "status", "createdAt"
               ])
             )
             || (
@@ -158,7 +186,8 @@ service cloud.firestore {
               && request.resource.data.proposed.label is string
               && request.resource.data.proposed.date is string
               && request.resource.data.keys().hasOnly([
-                "transactionId", "proposed", "requestedBy", "requestedByEmail", "status", "createdAt"
+                "transactionId", "proposed", "requestedBy", "requestedByEmail", "requestedByName",
+                "status", "createdAt"
               ])
             )
           );
@@ -174,18 +203,74 @@ service cloud.firestore {
       }
     }
 
+    match /hustlemoneyJoinCodes/{codeHash} {
+      allow get: if signedIn();
+      allow list: if signedIn() && isManager(resource.data.businessId);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(["businessId", "active", "createdBy", "createdAt"])
+        && request.resource.data.keys().hasAll(["businessId", "active", "createdBy", "createdAt"])
+        && isManager(request.resource.data.businessId)
+        && request.resource.data.active == true
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is string;
+      allow update: if isManager(resource.data.businessId)
+        && resource.data.active == true
+        && request.resource.data.active == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["active", "revokedAt"])
+        && request.resource.data.revokedAt is string;
+      allow delete: if false;
+    }
+
     match /hustlemoneyUsers/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list: if false;
       allow create: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(["businessId", "role", "email", "createdAt"])
+        && request.resource.data.keys().hasOnly(["businessId", "role", "email", "displayName", "createdAt"])
         && request.resource.data.businessId is string
         && request.resource.data.role in ["manager", "employee"]
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.createdAt is string
-        && getAfter(memberPath(request.resource.data.businessId, uid)).data.role == request.resource.data.role;
-      allow update, delete: if false;
+        && getAfter(memberPath(request.resource.data.businessId, uid)).data.role == request.resource.data.role
+        && (
+          (
+            request.resource.data.role == "manager"
+            && (
+              (
+                exists(memberPath(request.resource.data.businessId, uid))
+                && get(memberPath(request.resource.data.businessId, uid)).data.role == "manager"
+              )
+              || (
+                getAfter(businessPath(request.resource.data.businessId)).data.ownerUid == uid
+                && getAfter(memberPath(request.resource.data.businessId, uid)).data.role == "manager"
+              )
+            )
+          )
+          || (
+            request.resource.data.role == "employee"
+            && (
+              (
+                "displayName" in request.resource.data.keys()
+                && request.resource.data.displayName is string
+                && request.resource.data.displayName.size() >= 2
+                && request.resource.data.displayName.size() <= 80
+              )
+              || (
+                !("displayName" in request.resource.data.keys())
+                && exists(memberPath(request.resource.data.businessId, uid))
+                && get(memberPath(request.resource.data.businessId, uid)).data.role == "employee"
+              )
+            )
+          )
+        );
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && resource.data.role == "employee"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["displayName"])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 80;
+      allow delete: if false;
     }
 
     match /{document=**} {
